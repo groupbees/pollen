@@ -2,7 +2,6 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
   "timezone": "Europe/Paris",
-  "schedule": ["on monday"],
   "dependencyDashboard": {
     "enabled": true,
     "title": "Dependency dashboard"
@@ -11,7 +10,7 @@
   "prHourlyLimit": 0,
   "minimumReleaseAge": "3 days",
   "lockFileMaintenance": {
-    "description": "The whole of Monday, as for the other updates: GitHub starts scheduled workflows hours after their cron time, so a window of a few hours can close before any run",
+    "description": "The whole of Monday: GitHub starts scheduled workflows hours after their cron time, so a window of a few hours can close before any run",
     "enabled": true,
     "schedule": ["on monday"]
   },
@@ -25,6 +24,7 @@
     "**/__fixtures__/**"
   ],
   "labels": ["dependencies"],
+  "addLabels": ["renovate"],
   "semanticCommits": "disabled",
   "pre-commit": {
     "enabled": true
