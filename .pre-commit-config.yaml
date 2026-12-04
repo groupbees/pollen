@@ -38,7 +38,7 @@ repos:
           - --no-progress
 
   - repo: https://github.com/renovatebot/pre-commit-hooks
-    rev: 3565c66f2d58f34041a13ebc6d4132c008e52a74  # frozen: 44.257.9
+    rev: 930823569a3474cca00ad0d25f1e1bfcf6bcb8dd  # frozen: 45.6.3
     hooks:
       - id: renovate-config-validator
         # Without --no-global, the file names the hook passes are checked as
