@@ -3,17 +3,17 @@ min_version = "2026.11.10"
 [tools]
 "aqua:taiki-e/cargo-llvm-cov" = "0.9.2"
 "cargo:cargo-edit" = "0.13.14"
-node = "24.22.3"
+node = "24.23.0"
 pre-commit = "4.7.0"
 python = "3.15.2"
-rust = { version = "1.97.1", components = [
+rust = { version = "1.100.1", components = [
   "rustfmt",
   "clippy",
   "llvm-tools",
 ], profile = "minimal" }
-task = "3.54.0"
-trivy = "0.76.2"
-uv = "0.13.10"
+task = "3.55.0"
+trivy = "0.77.0"
+uv = "0.13.12"
 
 [env]
 # Guarded: a CI job that installs only some of the tools has no Python, and an
