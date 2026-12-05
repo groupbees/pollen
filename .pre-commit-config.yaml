@@ -38,7 +38,7 @@ repos:
           - --no-progress
 
   - repo: https://github.com/renovatebot/pre-commit-hooks
-    rev: 3565c66f2d58f34041a13ebc6d4132c008e52a74  # frozen: 44.257.9
+    rev: fd15e68508449d3fb7e2e9e58775e17065db48ca  # frozen: 44.264.1
     hooks:
       - id: renovate-config-validator
         # Without --no-global, the file names the hook passes are checked as
@@ -48,7 +48,7 @@ repos:
           - --no-global
 
   - repo: https://github.com/python-jsonschema/check-jsonschema
-    rev: 39478bf2c099a58683d3f1aedf675105318b078d  # frozen: 0.39.0
+    rev: 5cd68003238a7d47422b94d96a5fa492667cc92c  # frozen: 0.40.0
     hooks:
       - id: check-taskfile
 
@@ -64,7 +64,7 @@ repos:
       - id: ruff-format
 
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 81f5f4cd875cc74ecfdfae601ae47d3fd200ad8d  # frozen: 0.13.10
+    rev: 0948b7db0bf782a0cf57e1f3ddf12a9a05ef6d40  # frozen: 0.13.12
     hooks:
       - id: uv-lock
         files: ^pollen-py/(pyproject\.toml|uv\.lock)$
