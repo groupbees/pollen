@@ -16,6 +16,17 @@ use crate::config::{Client, Config, Scope, directory_key};
 use crate::source::Fetcher;
 use crate::state::{Kind, State};
 
+/// The checks a run relaxes, each one for sources the user trusts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Allow {
+    /// Take skills and agents whose files hold invisible characters, with a
+    /// warning for each.
+    pub hidden_characters: bool,
+    /// Take git sources pinned to a commit no tag of theirs points to, with
+    /// a warning for each.
+    pub untagged_revisions: bool,
+}
+
 /// Everything a subcommand needs, resolved from the CLI and the config file.
 pub struct Context {
     pub config: Config,
@@ -57,13 +68,14 @@ impl Context {
     }
 
     #[must_use]
-    pub fn fetcher(&self, options: &Options) -> Fetcher {
+    pub fn fetcher(&self, options: &Options, allow: Allow) -> Fetcher {
         Fetcher::new(
             self.config.base_dir.clone(),
             options.cache_dir(),
             options.offline,
             options.credentials_file(),
         )
+        .allow_untagged_revisions(allow.untagged_revisions)
     }
 }
 

@@ -11,7 +11,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from conftest import commit_and_tag, write_skill
+from conftest import commit_and_tag, git, write_skill
 
 import pollen
 
@@ -128,6 +128,22 @@ def test_a_skill_hiding_characters_passes_only_when_allowed(
 
     assert validation.skills is not None
     assert "gamma" in [skill.name for skill in validation.skills]
+
+
+def test_a_commit_no_tag_points_to_passes_only_when_allowed(
+    workspace: Path, origin: Path, cache_dir: Path
+) -> None:
+    write_skill(origin / "skills" / "delta", "delta")
+    untagged = commit_and_tag(origin, "unreleased")
+    git(origin, "tag", "--delete", "unreleased")
+    config = workspace / "pollen.yaml"
+    config.write_text(config.read_text().replace("revision: v1.0.0", f"revision: {untagged}"))
+
+    with pytest.raises(pollen.PollenError, match="no tag points to"):
+        pollen.update(cache_dir=cache_dir)
+    report = pollen.update(cache_dir=cache_dir, allow_untagged_revision=True)
+
+    assert report.summaries
 
 
 def test_validate_pinned_refuses_a_tag(workspace: Path) -> None:

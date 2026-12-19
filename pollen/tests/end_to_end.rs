@@ -487,6 +487,7 @@ async fn run_validate(args: &[&str]) -> anyhow::Result<()> {
         config_only,
         pinned,
         allow_hidden_characters,
+        allow_untagged_revision,
     } = &cli.command
     else {
         panic!("not a validate invocation");
@@ -496,7 +497,10 @@ async fn run_validate(args: &[&str]) -> anyhow::Result<()> {
         configs,
         *config_only,
         *pinned,
-        *allow_hidden_characters,
+        pollen::command::Allow {
+            hidden_characters: *allow_hidden_characters,
+            untagged_revisions: *allow_untagged_revision,
+        },
     )
     .await
 }
@@ -626,6 +630,78 @@ async fn pinned_validation_requires_a_commit_on_every_git_source() {
     );
 }
 
+#[tokio::test]
+async fn validation_refuses_a_pinned_commit_that_is_not_a_release_of_the_origin() {
+    let origin = tempfile::tempdir().unwrap();
+    let workspace = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    write_skill(&origin.path().join("skills/demo"), "demo");
+    commit_and_tag(origin.path(), "v1.0.0");
+    let released = rev_parse(origin.path());
+    git(origin.path(), &["switch", "--quiet", "--create", "fork"]);
+    write_skill(&origin.path().join("skills/demo"), "demo");
+    std::fs::write(origin.path().join("skills/demo/extra.md"), "Injected.\n").unwrap();
+    git(origin.path(), &["add", "."]);
+    git(
+        origin.path(),
+        &["commit", "--quiet", "--message", "not released"],
+    );
+    let impostor = rev_parse(origin.path());
+    let config = |revision: &str, comment: &str| {
+        write_config(
+            workspace.path(),
+            "pollen.yaml",
+            &format!(
+                "version: 2\nrepos:\n  - repo: {}\n    revision: {revision}{comment}\n    skills:\n      - path: skills\n        targets: [out]\n",
+                origin.path().display()
+            ),
+        )
+    };
+    let validate = |config: String, extra: &'static [&'static str]| {
+        let cache = cache.path().to_str().unwrap().to_owned();
+        async move {
+            let mut args = vec!["--cache-dir", &cache, "validate", "--pinned", &config];
+            args.extend(extra);
+            run_validate(&args)
+                .await
+                .map_err(|error| format!("{error:#}"))
+        }
+    };
+
+    validate(config(&released, "  # v1.0.0"), &[])
+        .await
+        .unwrap();
+    let untagged = validate(config(&impostor, ""), &[]).await.unwrap_err();
+    let lying = validate(config(&impostor, "  # v1.0.0"), &[])
+        .await
+        .unwrap_err();
+    let lying_allowed = validate(
+        config(&impostor, "  # v1.0.0"),
+        &["--allow-untagged-revision"],
+    )
+    .await
+    .unwrap_err();
+    validate(config(&impostor, ""), &["--allow-untagged-revision"])
+        .await
+        .unwrap();
+
+    assert!(untagged.contains("no tag points to"), "{untagged}");
+    assert!(
+        lying.contains(&format!("`v1.0.0` is commit {released}")),
+        "{lying}"
+    );
+    assert_eq!(lying, lying_allowed);
+}
+
+fn rev_parse(root: &Path) -> String {
+    let output = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
 /// Commit and tag `tag` in `root`, dated `days_ago` days back.
 fn release(root: &Path, tag: &str, days_ago: u64) {
     if !root.join(".git").exists() {
@@ -716,7 +792,7 @@ mod well_known {
     use std::path::{Path, PathBuf};
 
     use pollen::cli::Options;
-    use pollen::command::{autoupdate, outdated, update, validate};
+    use pollen::command::{Allow, autoupdate, outdated, update, validate};
     use sha2::{Digest, Sha256};
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -809,14 +885,16 @@ mod well_known {
         let mut options = options(&config, cache.path(), credentials);
         options.targets = vec![workspace.path().join("deployed")];
 
-        let report = update::report(&options, false, false, false).await.unwrap();
+        let report = update::report(&options, false, false, Allow::default())
+            .await
+            .unwrap();
         assert_eq!(report.count(update::Action::Added), 1);
         let state = pollen::state::State::load(&workspace.path().join("deployed")).unwrap();
         assert_eq!(state.entries["alpha"].digest, Some(digest(&first)));
         assert_eq!(state.entries["alpha"].repo, server.uri());
 
         assert!(
-            validate::check(&options, &config, true, true, false)
+            validate::check(&options, &config, true, true, Allow::default())
                 .await
                 .is_err()
         );
@@ -832,7 +910,7 @@ mod well_known {
             )),
             "{text}"
         );
-        validate::check(&options, &config, true, true, false)
+        validate::check(&options, &config, true, true, Allow::default())
             .await
             .unwrap();
 
@@ -840,7 +918,7 @@ mod well_known {
         publish(&server, &[("alpha", &second)]).await;
         let error = format!(
             "{:#}",
-            update::report(&options, false, false, false)
+            update::report(&options, false, false, Allow::default())
                 .await
                 .unwrap_err()
         );
@@ -851,7 +929,9 @@ mod well_known {
         autoupdate::apply(&options, false, false, None)
             .await
             .unwrap();
-        let report = update::report(&options, false, false, false).await.unwrap();
+        let report = update::report(&options, false, false, Allow::default())
+            .await
+            .unwrap();
         assert_eq!(report.count(update::Action::Updated), 1);
         assert_eq!(
             std::fs::read_to_string(workspace.path().join("deployed/alpha/SKILL.md")).unwrap(),
@@ -911,10 +991,12 @@ mod well_known {
         let mut options = options(&config, cache.path(), credentials);
         options.targets = vec![workspace.path().join("deployed")];
 
-        let report = update::report(&options, false, false, false).await.unwrap();
+        let report = update::report(&options, false, false, Allow::default())
+            .await
+            .unwrap();
         assert_eq!(report.count(update::Action::Added), 1);
         assert!(workspace.path().join("deployed/alpha/SKILL.md").is_file());
-        let validation = validate::check(&options, &config, false, false, false)
+        let validation = validate::check(&options, &config, false, false, Allow::default())
             .await
             .unwrap();
         assert_eq!(validation.skills.unwrap().len(), 1);
@@ -933,13 +1015,13 @@ mod well_known {
         let errors = [
             format!(
                 "{:#}",
-                update::report(&options, false, false, false)
+                update::report(&options, false, false, Allow::default())
                     .await
                     .unwrap_err()
             ),
             format!(
                 "{:#}",
-                validate::check(&options, &config, false, false, false)
+                validate::check(&options, &config, false, false, Allow::default())
                     .await
                     .unwrap_err()
             ),

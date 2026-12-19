@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, bail};
 
 use crate::cli::Options;
-use crate::command::Context;
 use crate::command::plan::{self, Planned, Problem};
+use crate::command::{Allow, Context};
 
 /// What checking one config file found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +33,7 @@ pub async fn run(
     configs: &[PathBuf],
     config_only: bool,
     pinned: bool,
-    allow_hidden_characters: bool,
+    allow: Allow,
 ) -> Result<()> {
     let paths: Vec<PathBuf> = if configs.is_empty() {
         vec![options.config_path()]
@@ -42,12 +42,12 @@ pub async fn run(
     };
 
     if let [only] = paths.as_slice() {
-        return report(&check(options, only, config_only, pinned, allow_hidden_characters).await?);
+        return report(&check(options, only, config_only, pinned, allow).await?);
     }
 
     let mut failures = 0_usize;
     for path in &paths {
-        let outcome = check(options, path, config_only, pinned, allow_hidden_characters).await;
+        let outcome = check(options, path, config_only, pinned, allow).await;
         if let Err(error) = outcome.and_then(|validation| report(&validation)) {
             tracing::error!("{error:#}");
             failures += 1;
@@ -78,7 +78,7 @@ pub async fn check(
     path: &Path,
     config_only: bool,
     pinned: bool,
-    allow_hidden_characters: bool,
+    allow: Allow,
 ) -> Result<Validation> {
     let context = Context::open_at(options, path)?;
 
@@ -112,8 +112,8 @@ pub async fn check(
     let plan = plan::build(
         &context.config,
         &context.scope,
-        &context.fetcher(options),
-        allow_hidden_characters,
+        &context.fetcher(options, allow),
+        allow.hidden_characters,
     )
     .await
     .with_context(|| path.display().to_string())?;

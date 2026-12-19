@@ -7,7 +7,7 @@ use anyhow::{Context as _, Result, bail};
 use crate::agent::{self, Details};
 use crate::cli::Options;
 use crate::command::plan::{self, Planned};
-use crate::command::{Context, directories};
+use crate::command::{Allow, Context, directories};
 use crate::config::{Config, Scope};
 use crate::deploy;
 use crate::source::Materializer;
@@ -166,16 +166,8 @@ impl fmt::Display for Report {
 /// # Errors
 ///
 /// When the config cannot be loaded, or the update itself fails.
-pub async fn run(
-    options: &Options,
-    dry_run: bool,
-    force: bool,
-    allow_hidden_characters: bool,
-) -> Result<()> {
-    print!(
-        "{}",
-        report(options, dry_run, force, allow_hidden_characters).await?
-    );
+pub async fn run(options: &Options, dry_run: bool, force: bool, allow: Allow) -> Result<()> {
+    print!("{}", report(options, dry_run, force, allow).await?);
     Ok(())
 }
 
@@ -184,21 +176,16 @@ pub async fn run(
 /// # Errors
 ///
 /// When the config cannot be loaded, or the update itself fails.
-pub async fn report(
-    options: &Options,
-    dry_run: bool,
-    force: bool,
-    allow_hidden_characters: bool,
-) -> Result<Report> {
+pub async fn report(options: &Options, dry_run: bool, force: bool, allow: Allow) -> Result<Report> {
     let context = Context::open(options)?;
-    let fetcher = context.fetcher(options);
+    let fetcher = context.fetcher(options, allow);
     update(
         &context.config,
         &context.scope,
         &fetcher,
         dry_run,
         force,
-        allow_hidden_characters,
+        allow.hidden_characters,
     )
     .await
 }
@@ -505,6 +492,7 @@ mod tests {
                 .map(|index| Repo::Git {
                     url: format!("https://example.invalid/{index}.git"),
                     revision: "1.0.0".to_owned(),
+                    release: None,
                     paths: vec![Selection {
                         spec: PathSpec {
                             path: PathBuf::from("skills"),
