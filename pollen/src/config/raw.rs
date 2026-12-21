@@ -458,6 +458,7 @@ impl RepoV2 {
             Repo::Git {
                 url: self.repo,
                 revision: self.revision.unwrap_or_default(),
+                release: None,
                 paths,
                 agents,
             }

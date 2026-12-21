@@ -50,6 +50,7 @@ pub struct Fetcher {
     base_dir: PathBuf,
     cache_dir: PathBuf,
     offline: bool,
+    allow_unpublished: bool,
     well_known: Arc<WellKnown>,
 }
 
@@ -67,8 +68,18 @@ impl Fetcher {
             base_dir,
             cache_dir,
             offline,
+            allow_unpublished: false,
             well_known,
         }
+    }
+
+    /// Deploy a git source pinned to a commit no tag or branch of its
+    /// repository holds, with a warning, instead of refusing it. A comment naming another release than
+    /// the commit's is refused all the same.
+    #[must_use]
+    pub const fn allow_unpublished_revisions(mut self, allow: bool) -> Self {
+        self.allow_unpublished = allow;
+        self
     }
 }
 
@@ -77,6 +88,7 @@ impl Materializer for Fetcher {
         let base_dir = self.base_dir.clone();
         let cache_dir = self.cache_dir.clone();
         let offline = self.offline;
+        let allow_unpublished = self.allow_unpublished;
         let well_known = Arc::clone(&self.well_known);
         let repo = repo.clone();
 
@@ -87,8 +99,21 @@ impl Materializer for Fetcher {
                     resolved: None,
                     skills: Vec::new(),
                 }),
-                Repo::Git { url, revision, .. } => {
-                    git::checkout(url, revision, &cache_dir, offline).await
+                Repo::Git {
+                    url,
+                    revision,
+                    release,
+                    ..
+                } => {
+                    git::checkout(
+                        url,
+                        revision,
+                        release.as_deref(),
+                        &cache_dir,
+                        offline,
+                        allow_unpublished,
+                    )
+                    .await
                 }
                 Repo::WellKnown { .. } => well_known.materialize(&repo).await,
             }

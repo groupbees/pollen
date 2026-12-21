@@ -32,6 +32,7 @@ def update(
     dry_run: bool = False,
     force: bool = False,
     allow_hidden_characters: bool = False,
+    allow_unpublished_revision: bool = False,
 ) -> Report:
     """Install, refresh and prune the skills and agents the config declares."""
 
@@ -58,6 +59,7 @@ def validate(
     config_only: bool = False,
     pinned: bool = False,
     allow_hidden_characters: bool = False,
+    allow_unpublished_revision: bool = False,
 ) -> Validation:
     """Check the config and, unless `config_only`, every skill and agent it selects."""
 

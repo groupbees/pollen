@@ -11,6 +11,7 @@ pub mod raw;
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use anyhow::{Context, Result, anyhow, bail};
 use regex::Regex;
@@ -20,6 +21,8 @@ use serde::{Deserialize, Serialize};
 use validator::Validate;
 
 pub use raw::{LATEST, PathSpec, SkillPin};
+
+use crate::version::Version;
 
 /// The sentinel `repo:` value meaning "paths are relative to this config file".
 pub const LOCAL_REPO: &str = "local";
@@ -152,6 +155,9 @@ pub enum Repo {
         url: String,
         /// The tag, branch or commit to check out.
         revision: String,
+        /// The version the `revision:` line's comment names
+        /// (`revision: <sha>  # v1.2.3`), which a commit must be the release of.
+        release: Option<String>,
         /// Where to look for skills.
         paths: Vec<Selection>,
         /// Where to look for agents.
@@ -594,13 +600,51 @@ fn parse(text: &str, path: &Path) -> Result<Config> {
         .clients
         .as_ref()
         .map(|clients| Client::expand(clients.list()));
+    let mut repos = latest.into_sources();
+    read_releases(text, &mut repos);
     Ok(Config {
         version,
         clients,
-        repos: latest.into_sources(),
+        repos,
         base_dir: PathBuf::new(),
         file: PathBuf::new(),
     })
+}
+
+/// A `revision:` line, its value, and the first word of its comment.
+static REVISION_LINE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^\s*(?:-\s+)?revision:\s*["']?([^\s"'#]+)["']?(?:\s+#\s*(\S+))?"#)
+        .expect("valid regex")
+});
+
+/// Give each git source the version its `revision:` line's comment names.
+///
+/// The YAML parser drops comments, so they are read from the text: the
+/// `revision:` lines in file order, matched to the git sources in theirs by
+/// value. Only a git source takes a `revision`, so the two lists line up; an
+/// entry written in flow style has no line of its own and keeps `None`, as
+/// does a comment that does not start with a version.
+fn read_releases(text: &str, repos: &mut [Repo]) {
+    let mut lines = text
+        .lines()
+        .filter_map(|line| REVISION_LINE.captures(line))
+        .map(|captures| {
+            let release = captures
+                .get(2)
+                .map(|word| word.as_str())
+                .filter(|word| Version::parse(word).is_some())
+                .map(str::to_owned);
+            (captures[1].to_owned(), release)
+        });
+    for repo in repos {
+        if let Repo::Git {
+            revision, release, ..
+        } = repo
+            && let Some((_, comment)) = lines.find(|(value, _)| value == revision)
+        {
+            *release = comment;
+        }
+    }
 }
 
 fn deserialize<T: DeserializeOwned>(text: &str, version: u32, path: &Path) -> Result<T> {
@@ -1120,6 +1164,29 @@ mod tests {
         assert!(!is_commit_id("main"));
         assert!(!is_commit_id("acad0f5"));
         assert!(!is_commit_id(&"g".repeat(40)));
+    }
+
+    #[test]
+    fn reads_the_release_a_revision_comment_names() {
+        let sha = "acad0f52027cf8f8edf7bfa6a55e13c594d8ee71";
+        let config = parse(&format!(
+            "version: 2\nrepos:\n  - repo: https://x.example/a.git\n    revision: {sha}  # v0.4.1 (security fix)\n    skills:\n      - path: .\n  - repo: local\n    skills:\n      - path: mine\n  - repo: https://x.example/b.git\n    revision: \"{sha}\" #0.2.0\n    skills:\n      - path: .\n  - revision: {sha}  # pinned by hand\n    repo: https://x.example/c.git\n    skills:\n      - path: .\n  - repo: https://x.example/d.git\n    revision: v1.0.0\n    skills:\n      - path: .\n  - {{repo: https://x.example/e.git, revision: {sha}, skills: [{{path: .}}]}}  # v9.9.9\n"
+        ))
+        .unwrap();
+
+        let releases: Vec<Option<&str>> = config
+            .repos
+            .iter()
+            .filter_map(|repo| match repo {
+                Repo::Git { release, .. } => Some(release.as_deref()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            releases,
+            [Some("v0.4.1"), Some("0.2.0"), None, None, None],
+            "a version comment is read whatever the quoting or the key order; any other comment, a line without one or a flow entry gives none"
+        );
     }
 
     #[test]

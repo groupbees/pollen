@@ -80,6 +80,27 @@ keep up to date:
 revision: acad0f52027cf8f8edf7bfa6a55e13c594d8ee71  # v0.1.0
 ```
 
+A commit SHA alone does not say where the commit was published: GitHub serves
+a commit pushed to a fork through the URL of the repository forked, so a "bump"
+pull request can pin a fork's commit behind a reassuring comment. Unless
+offline, `update` and `validate` (without `--config-only`) therefore check,
+before fetching it, that the repository at the `repo:` URL published the
+commit itself, on its own tags and branches, which a fork's never reach:
+
+- when the comment starts with a version (`# v0.1.0`, `# 0.1.0`), that tag
+  must point to this commit. Any other comment is left alone;
+- otherwise the commit must be the one a tag points to, or in the history of
+  a branch, `main` included. The branches are fetched without their files, so
+  the check costs their commits alone.
+
+`pollen autoupdate --freeze` writes lines that pass. A commit published
+nowhere, such as one of a deleted branch or an unmerged pull request, is
+refused; to pin one on purpose, after checking it, pass
+`--allow-unpublished-revision`: the commit is deployed with a warning. A comment naming another release is refused
+all the same. It is a flag rather than a key of `pollen.yaml`, so a pull request
+cannot switch the check off from the file it edits. `show --revision <sha>`
+shows such a commit with a warning, so you can review it.
+
 Whatever the flags, `update` and `validate` warn when a revision is a branch.
 A `discovery` origin is pinned by listing each skill with its `digest`; see
 [Well-known sources](/guides/well-known-sources/#pinning).

@@ -10,18 +10,27 @@ use tokio::process::Command;
 
 use super::Materialized;
 use crate::config::is_commit_id;
-use crate::version::{RemoteTag, parse_ls_remote};
+use crate::version::{RemoteTag, Version, parse_ls_remote};
 
 /// Check `revision` of `url` out into the cache, and say where it landed.
 ///
+/// A commit id must have been published on `url`: the commit of one of its
+/// tags (of the tag `release` names, when there is one; see
+/// [`verify_release`]), or else in the history of one of its branches.
+/// `allow_unpublished` turns a commit published nowhere into a warning.
+/// Offline, nothing is asked of the remote, so nothing is checked.
+///
 /// # Errors
 ///
-/// When `git` is missing, the fetch fails, or the revision names nothing.
+/// When `git` is missing, the fetch fails, the revision names nothing, or a
+/// commit id is not the release it should be.
 pub async fn checkout(
     url: &str,
     revision: &str,
+    release: Option<&str>,
     cache_dir: &Path,
     offline: bool,
+    allow_unpublished: bool,
 ) -> Result<Materialized> {
     let repo_dir = cache_dir.join("repos").join(cache_key(url, revision));
     tokio::fs::create_dir_all(&repo_dir)
@@ -42,6 +51,18 @@ pub async fn checkout(
         tracing::debug!(%url, %revision, "offline, using the cached checkout");
         Fetch::Skipped
     } else {
+        if is_commit_id(revision) {
+            // Before the fetch, so the objects of a commit that fails the
+            // check never reach the cache.
+            let tags = git(&repo_dir, &["ls-remote", "--tags", "origin"])
+                .await
+                .with_context(|| format!("cannot list the tags of {url}"))?;
+            if !verify_release(url, revision, release, &parse_ls_remote(&tags))?
+                && !on_a_branch(url, revision, cache_dir).await?
+            {
+                unpublished(url, revision, allow_unpublished)?;
+            }
+        }
         fetch(&repo_dir, revision).await?
     };
 
@@ -74,6 +95,117 @@ pub async fn checkout(
         resolved: Some(commit),
         skills: Vec::new(),
     })
+}
+
+/// Whether a tag of `url` vouches for commit `revision`: `true` when one of
+/// its `tags` points to it, `false` when none does.
+///
+/// GitHub serves the objects of every fork through the URL of the repository
+/// forked, so a commit pushed to a fork alone fetches as if it were the
+/// origin's (an "impostor commit"). A fork's tags and branches are not the
+/// origin's, though: a commit one of the origin's tags points to was
+/// published there.
+///
+/// # Errors
+///
+/// When `release`, the version the `revision:` line's comment names, is no
+/// tag of `url` or a tag of another commit: the comment would vouch for a
+/// commit it does not name.
+pub fn verify_release(
+    url: &str,
+    revision: &str,
+    release: Option<&str>,
+    tags: &[RemoteTag],
+) -> Result<bool> {
+    let points_here = |tag: &&RemoteTag| tag.commit.eq_ignore_ascii_case(revision);
+
+    let Some(release) = release else {
+        return Ok(tags.iter().any(|tag| points_here(&tag)));
+    };
+    let wanted = Version::parse(release);
+    let named = tags.iter().find(|tag| tag.name == release).or_else(|| {
+        tags.iter()
+            .find(|tag| wanted.is_some() && Version::parse(&tag.name) == wanted)
+    });
+    match named {
+        Some(tag) if points_here(&tag) => Ok(true),
+        Some(tag) => bail!(
+            "{url}: `revision: {revision}` says `{release}`, but `{}` is commit {}; pin the commit of the release you mean (`pollen autoupdate --freeze` writes it), or correct the comment",
+            tag.name,
+            tag.commit
+        ),
+        None => bail!(
+            "{url}: `revision: {revision}` says `{release}`, but {url} has no such tag; pin the commit of one of its releases (`pollen autoupdate --freeze` writes it), or correct the comment"
+        ),
+    }
+}
+
+/// What to do with a commit published on no tag nor branch of `url`: refuse
+/// it, or with `allow` deploy it with a warning.
+///
+/// # Errors
+///
+/// When `allow` is not set.
+pub fn unpublished(url: &str, revision: &str, allow: bool) -> Result<()> {
+    if allow {
+        tracing::warn!(
+            "{url}: no tag or branch holds `{revision}`, so nothing shows it was published there; deploying it anyway"
+        );
+        return Ok(());
+    }
+    bail!(
+        "{url}: no tag or branch holds `{revision}`, so nothing shows it was published there: GitHub serves a commit pushed to a fork through the URL of the repository forked. Pin a commit of the repository, preferably a release with its tag in a comment (`revision: <sha>  # v1.2.3`; `pollen autoupdate --freeze` writes it), or pass --allow-unpublished-revision for a commit you have checked"
+    )
+}
+
+/// Whether commit `revision` is in the history of a branch of `url`.
+///
+/// The branches are fetched without their trees or files (`--filter=tree:0`)
+/// into a bare repository kept per remote under the cache, so this costs the
+/// commits alone, and asking again fetches only the new ones. A commit no
+/// branch holds is never fetched: the lookup must not fetch it lazily from
+/// the promisor remote, which would serve a fork's.
+async fn on_a_branch(url: &str, revision: &str, cache_dir: &Path) -> Result<bool> {
+    let probe = std::path::absolute(cache_dir.join("branches").join(cache_key(url, "")))
+        .context("cannot resolve the cache directory")?;
+    if !probe.join("HEAD").exists() {
+        tokio::fs::create_dir_all(&probe)
+            .await
+            .with_context(|| format!("cannot create the cache directory {}", probe.display()))?;
+        git(&probe, &["init", "--quiet", "--bare"]).await?;
+        git(&probe, &["remote", "add", "origin", url]).await?;
+    }
+    git(
+        &probe,
+        &[
+            "fetch",
+            "--quiet",
+            "--filter=tree:0",
+            "--no-tags",
+            "--prune",
+            "origin",
+            "+refs/heads/*:refs/heads/*",
+        ],
+    )
+    .await
+    .with_context(|| format!("cannot list the history of the branches of {url}"))?;
+
+    // Fails, rather than printing nothing, when the commit is not there.
+    let output = command(
+        &probe,
+        &[
+            "for-each-ref",
+            "--count=1",
+            "--contains",
+            revision,
+            "refs/heads",
+        ],
+    )
+    .env("GIT_NO_LAZY_FETCH", "1")
+    .output()
+    .await
+    .context("cannot run `git`; pollen needs it on PATH")?;
+    Ok(output.status.success() && !output.stdout.is_empty())
 }
 
 /// One cache directory per `(url, revision)`, so two pins never clobber each other.
@@ -352,6 +484,133 @@ mod tests {
         assert_eq!(args, ["-c", "core.longpaths=true", "fetch", "origin"]);
     }
 
+    fn tags(pairs: &[(&str, &str)]) -> Vec<RemoteTag> {
+        pairs
+            .iter()
+            .map(|(name, commit)| RemoteTag {
+                name: (*name).to_owned(),
+                commit: (*commit).to_owned(),
+            })
+            .collect()
+    }
+
+    const RELEASED: &str = "1111111111111111111111111111111111111111";
+    const IMPOSTOR: &str = "2222222222222222222222222222222222222222";
+
+    #[test]
+    fn a_commit_a_tag_points_to_is_a_release() {
+        let tags = tags(&[
+            ("v0.4.0", "0000000000000000000000000000000000000000"),
+            ("v0.4.1", RELEASED),
+        ]);
+
+        assert!(verify_release("u", RELEASED, None, &tags).unwrap());
+        assert!(verify_release("u", &RELEASED.to_uppercase(), None, &tags).unwrap());
+        assert!(verify_release("u", RELEASED, Some("v0.4.1"), &tags).unwrap());
+        assert!(verify_release("u", RELEASED, Some("0.4.1"), &tags).unwrap());
+        assert!(!verify_release("u", IMPOSTOR, None, &tags).unwrap());
+    }
+
+    #[test]
+    fn refuses_a_comment_naming_another_release() {
+        let tags = tags(&[("v0.4.0", IMPOSTOR), ("v0.4.1", RELEASED)]);
+
+        let impostor = verify_release("u", IMPOSTOR, Some("v0.4.1"), &tags)
+            .unwrap_err()
+            .to_string();
+        let missing = verify_release("u", IMPOSTOR, Some("v0.4.1"), &tags[..1])
+            .unwrap_err()
+            .to_string();
+
+        assert!(
+            impostor.contains(&format!("`v0.4.1` is commit {RELEASED}")),
+            "{impostor}"
+        );
+        assert!(missing.contains("has no such tag"), "{missing}");
+    }
+
+    #[test]
+    fn refuses_an_unpublished_commit_unless_allowed() {
+        let error = unpublished("u", IMPOSTOR, false).unwrap_err().to_string();
+
+        assert!(error.contains("no tag or branch holds"), "{error}");
+        assert!(error.contains("--allow-unpublished-revision"), "{error}");
+        unpublished("u", IMPOSTOR, true).unwrap();
+    }
+
+    /// `origin` with a commit on `main` no tag points to, and one whose branch
+    /// was deleted but that the remote still serves, as GitHub serves a
+    /// fork's commit through the URL of the repository forked.
+    fn untagged_and_impostor(origin: &Path) -> (String, String) {
+        for args in [
+            vec!["config", "uploadpack.allowAnySHA1InWant", "true"],
+            vec!["commit", "--quiet", "--allow-empty", "--message", "on main"],
+        ] {
+            run_git(origin, &args);
+        }
+        let untagged = run_git(origin, &["rev-parse", "HEAD"]);
+        for args in [
+            vec!["switch", "--quiet", "--create", "fork"],
+            vec!["commit", "--quiet", "--allow-empty", "--message", "fork"],
+        ] {
+            run_git(origin, &args);
+        }
+        let impostor = run_git(origin, &["rev-parse", "HEAD"]);
+        for args in [
+            vec!["switch", "--quiet", "main"],
+            vec!["branch", "--quiet", "--delete", "--force", "fork"],
+        ] {
+            run_git(origin, &args);
+        }
+        (untagged, impostor)
+    }
+
+    #[tokio::test]
+    async fn checks_out_a_pinned_commit_only_when_the_origin_published_it() {
+        let origin = tempfile::tempdir().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        seed_repository(origin.path());
+        let url = origin.path().to_str().unwrap();
+        let tagged = run_git(origin.path(), &["rev-parse", "v1.0.0"]);
+        let (untagged, impostor) = untagged_and_impostor(origin.path());
+
+        checkout(url, &tagged, Some("v1.0.0"), cache.path(), false, false)
+            .await
+            .unwrap();
+        checkout(url, &untagged, None, cache.path(), false, false)
+            .await
+            .unwrap();
+        let error = checkout(url, &impostor, None, cache.path(), false, false)
+            .await
+            .unwrap_err()
+            .to_string();
+        let allowed = checkout(url, &impostor, None, cache.path(), false, true)
+            .await
+            .unwrap();
+        let offline = checkout(url, &impostor, None, cache.path(), true, false)
+            .await
+            .unwrap();
+
+        assert!(error.contains("no tag or branch holds"), "{error}");
+        let probe = cache.path().join("branches").join(cache_key(url, ""));
+        let fetched = std::process::Command::new("git")
+            .args(["cat-file", "-e", &impostor])
+            .current_dir(&probe)
+            .env("GIT_NO_LAZY_FETCH", "1")
+            .status()
+            .unwrap();
+        assert!(
+            !fetched.success(),
+            "looking the commit up must not fetch it"
+        );
+        assert_eq!(allowed.resolved.as_deref(), Some(impostor.as_str()));
+        assert_eq!(
+            offline.resolved.as_deref(),
+            Some(impostor.as_str()),
+            "offline, nothing is asked of the remote"
+        );
+    }
+
     #[tokio::test]
     async fn checks_a_tag_out_of_a_local_repository() {
         let origin = tempfile::tempdir().unwrap();
@@ -361,7 +620,9 @@ mod tests {
         let materialized = checkout(
             origin.path().to_str().unwrap(),
             "v1.0.0",
+            None,
             cache.path(),
+            false,
             false,
         )
         .await
@@ -380,7 +641,9 @@ mod tests {
         let error = checkout(
             origin.path().to_str().unwrap(),
             "v9.9.9",
+            None,
             cache.path(),
+            false,
             false,
         )
         .await
@@ -397,8 +660,12 @@ mod tests {
         seed_repository(origin.path());
         let url = origin.path().to_str().unwrap();
 
-        checkout(url, "v1.0.0", cache.path(), false).await.unwrap();
-        let offline = checkout(url, "v1.0.0", cache.path(), true).await.unwrap();
+        checkout(url, "v1.0.0", None, cache.path(), false, false)
+            .await
+            .unwrap();
+        let offline = checkout(url, "v1.0.0", None, cache.path(), true, false)
+            .await
+            .unwrap();
 
         assert!(offline.root.join("skills/demo/SKILL.md").is_file());
     }
@@ -409,7 +676,9 @@ mod tests {
         let cache = tempfile::tempdir().unwrap();
         seed_repository(origin.path());
         let url = origin.path().to_str().unwrap();
-        let checked_out = checkout(url, "v1.0.0", cache.path(), false).await.unwrap();
+        let checked_out = checkout(url, "v1.0.0", None, cache.path(), false, false)
+            .await
+            .unwrap();
 
         let tags = remote_tags(url, cache.path()).await.unwrap();
 
@@ -425,8 +694,12 @@ mod tests {
         seed_repository(origin.path());
         let url = origin.path().to_str().unwrap();
 
-        let branch = checkout(url, "main", cache.path(), false).await.unwrap();
-        let tag = checkout(url, "v1.0.0", cache.path(), false).await.unwrap();
+        let branch = checkout(url, "main", None, cache.path(), false, false)
+            .await
+            .unwrap();
+        let tag = checkout(url, "v1.0.0", None, cache.path(), false, false)
+            .await
+            .unwrap();
 
         assert!(names_a_branch(&branch.root, "main").await);
         assert!(!names_a_branch(&tag.root, "v1.0.0").await);
@@ -562,16 +835,21 @@ mod tests {
             vec!["commit", "--quiet", "--message", "seed"],
             vec!["tag", "v1.0.0"],
         ] {
-            let output = std::process::Command::new("git")
-                .args(&args)
-                .current_dir(root)
-                .output()
-                .unwrap();
-            assert!(
-                output.status.success(),
-                "git {args:?} failed: {}",
-                String::from_utf8_lossy(&output.stderr)
-            );
+            run_git(root, &args);
         }
+    }
+
+    fn run_git(root: &Path, args: &[&str]) -> String {
+        let output = std::process::Command::new("git")
+            .args(args)
+            .current_dir(root)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
     }
 }

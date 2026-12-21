@@ -234,6 +234,18 @@ pub enum Command {
         /// pass this only for a source you trust.
         #[arg(long, env = "POLLEN_ALLOW_HIDDEN_CHARACTERS")]
         allow_hidden_characters: bool,
+
+        /// Deploy a git source pinned to a commit no tag or branch of its
+        /// repository holds, with a warning, instead of refusing it.
+        ///
+        /// GitHub serves a commit pushed to a fork through the URL of the
+        /// repository forked, so only the repository's own tags and branches
+        /// show that a commit was published there. Pass this for a commit
+        /// published nowhere (a deleted branch, an unmerged pull request)
+        /// that you have checked. A `# v1.2.3` comment naming another release
+        /// is refused all the same.
+        #[arg(long, env = "POLLEN_ALLOW_UNPUBLISHED_REVISION")]
+        allow_unpublished_revision: bool,
     },
 
     /// Show the skills and agents pollen manages in each directory it visits.
@@ -259,7 +271,10 @@ pub enum Command {
         ///
         /// A tag can be moved and a branch moves on every push; a commit
         /// cannot. Keep the tag readable in a comment:
-        /// `revision: <sha>  # v1.2.3`. Works offline, with `--config-only`.
+        /// `revision: <sha>  # v1.2.3`. Works offline, with `--config-only`;
+        /// without it, each commit must also be the one that tag points to,
+        /// or be on a tag or branch of its repository when no comment names
+        /// a version.
         #[arg(long, env = "POLLEN_PINNED")]
         pinned: bool,
 
@@ -267,6 +282,11 @@ pub enum Command {
         /// a warning for each, instead of reporting them as invalid.
         #[arg(long, env = "POLLEN_ALLOW_HIDDEN_CHARACTERS")]
         allow_hidden_characters: bool,
+
+        /// Accept a git source pinned to a commit no tag or branch of its
+        /// repository holds, with a warning, instead of failing.
+        #[arg(long, env = "POLLEN_ALLOW_UNPUBLISHED_REVISION")]
+        allow_unpublished_revision: bool,
     },
 
     /// Print the JSON Schema for `pollen.yaml`.
@@ -507,22 +527,27 @@ async fn run(cli: &Cli) -> Result<()> {
             dry_run,
             force,
             allow_hidden_characters,
-        } => command::update::run(options, *dry_run, *force, *allow_hidden_characters).await,
+            allow_unpublished_revision,
+        } => {
+            let allow = command::Allow {
+                hidden_characters: *allow_hidden_characters,
+                unpublished_revisions: *allow_unpublished_revision,
+            };
+            command::update::run(options, *dry_run, *force, allow).await
+        }
         Command::List => command::list::run(options),
         Command::Validate {
             configs,
             config_only,
             pinned,
             allow_hidden_characters,
+            allow_unpublished_revision,
         } => {
-            command::validate::run(
-                options,
-                configs,
-                *config_only,
-                *pinned,
-                *allow_hidden_characters,
-            )
-            .await
+            let allow = command::Allow {
+                hidden_characters: *allow_hidden_characters,
+                unpublished_revisions: *allow_unpublished_revision,
+            };
+            command::validate::run(options, configs, *config_only, *pinned, allow).await
         }
         Command::Schema => command::schema::run(),
         Command::Outdated { min_release_age } => {

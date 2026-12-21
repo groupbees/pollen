@@ -11,7 +11,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from conftest import commit_and_tag, write_skill
+from conftest import commit_and_tag, git, write_skill
 
 import pollen
 
@@ -128,6 +128,28 @@ def test_a_skill_hiding_characters_passes_only_when_allowed(
 
     assert validation.skills is not None
     assert "gamma" in [skill.name for skill in validation.skills]
+
+
+def test_a_commit_the_origin_did_not_publish_passes_only_when_allowed(
+    workspace: Path, origin: Path, cache_dir: Path
+) -> None:
+    # A deleted branch whose commit the remote still serves, as GitHub serves
+    # a fork's commit through the upstream URL.
+    git(origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+    git(origin, "switch", "--quiet", "--create", "fork")
+    write_skill(origin / "skills" / "delta", "delta")
+    impostor = commit_and_tag(origin, "unreleased")
+    git(origin, "tag", "--delete", "unreleased")
+    git(origin, "switch", "--quiet", "main")
+    git(origin, "branch", "--quiet", "--delete", "--force", "fork")
+    config = workspace / "pollen.yaml"
+    config.write_text(config.read_text().replace("revision: v1.0.0", f"revision: {impostor}"))
+
+    with pytest.raises(pollen.PollenError, match="no tag or branch holds"):
+        pollen.update(cache_dir=cache_dir)
+    report = pollen.update(cache_dir=cache_dir, allow_unpublished_revision=True)
+
+    assert report.summaries
 
 
 def test_validate_pinned_refuses_a_tag(workspace: Path) -> None:
