@@ -22,9 +22,9 @@ pub struct Allow {
     /// Take skills and agents whose files hold invisible characters, with a
     /// warning for each.
     pub hidden_characters: bool,
-    /// Take git sources pinned to a commit no tag of theirs points to, with
-    /// a warning for each.
-    pub untagged_revisions: bool,
+    /// Take git sources pinned to a commit no tag or branch of theirs holds,
+    /// with a warning for each.
+    pub unpublished_revisions: bool,
 }
 
 /// Everything a subcommand needs, resolved from the CLI and the config file.
@@ -75,7 +75,7 @@ impl Context {
             options.offline,
             options.credentials_file(),
         )
-        .allow_untagged_revisions(allow.untagged_revisions)
+        .allow_unpublished_revisions(allow.unpublished_revisions)
     }
 }
 

@@ -91,9 +91,9 @@ the arguments instead.
 
 | Function | CLI equivalent | Returns |
 | --- | --- | --- |
-| `update(dry_run=False, force=False, allow_hidden_characters=False, allow_untagged_revision=False)` | `pollen update` | `Report` |
+| `update(dry_run=False, force=False, allow_hidden_characters=False, allow_unpublished_revision=False)` | `pollen update` | `Report` |
 | `list_installed()` | `pollen list` | `list[Deployed]`, one per directory an update visits |
-| `validate(config_only=False, pinned=False, allow_hidden_characters=False, allow_untagged_revision=False)` | `pollen validate` | `Validation` |
+| `validate(config_only=False, pinned=False, allow_hidden_characters=False, allow_unpublished_revision=False)` | `pollen validate` | `Validation` |
 | `outdated(min_release_age=None)` | `pollen outdated` | `list[SourceStatus \| DigestStatus]` |
 | `autoupdate(freeze=False, dry_run=False, min_release_age=None)` | `pollen autoupdate` | `AutoupdateOutcome` |
 | `migrate(dry_run=False)` | `pollen config migrate` | `Migration` |

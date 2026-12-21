@@ -135,8 +135,8 @@ pub async fn inspect(
     };
     let (revision, release) = pick_revision(revision, &tags, offline)?;
 
-    // Showing a commit is how one reviews it, so one no tag points to is
-    // shown with a warning rather than refused.
+    // Showing a commit is how one reviews it, so one its repository did not
+    // publish is shown with a warning rather than refused.
     let checkout = git::checkout(repo, &revision, None, cache_dir, offline, true).await?;
     let root = checkout.root.canonicalize()?;
     let spec = PathSpec {

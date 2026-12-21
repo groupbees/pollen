@@ -130,18 +130,24 @@ def test_a_skill_hiding_characters_passes_only_when_allowed(
     assert "gamma" in [skill.name for skill in validation.skills]
 
 
-def test_a_commit_no_tag_points_to_passes_only_when_allowed(
+def test_a_commit_the_origin_did_not_publish_passes_only_when_allowed(
     workspace: Path, origin: Path, cache_dir: Path
 ) -> None:
+    # A deleted branch whose commit the remote still serves, as GitHub serves
+    # a fork's commit through the upstream URL.
+    git(origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+    git(origin, "switch", "--quiet", "--create", "fork")
     write_skill(origin / "skills" / "delta", "delta")
-    untagged = commit_and_tag(origin, "unreleased")
+    impostor = commit_and_tag(origin, "unreleased")
     git(origin, "tag", "--delete", "unreleased")
+    git(origin, "switch", "--quiet", "main")
+    git(origin, "branch", "--quiet", "--delete", "--force", "fork")
     config = workspace / "pollen.yaml"
-    config.write_text(config.read_text().replace("revision: v1.0.0", f"revision: {untagged}"))
+    config.write_text(config.read_text().replace("revision: v1.0.0", f"revision: {impostor}"))
 
-    with pytest.raises(pollen.PollenError, match="no tag points to"):
+    with pytest.raises(pollen.PollenError, match="no tag or branch holds"):
         pollen.update(cache_dir=cache_dir)
-    report = pollen.update(cache_dir=cache_dir, allow_untagged_revision=True)
+    report = pollen.update(cache_dir=cache_dir, allow_unpublished_revision=True)
 
     assert report.summaries
 

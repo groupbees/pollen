@@ -22,7 +22,7 @@ Every option is also an environment variable:
 | `POLLEN_DRY_RUN` | no | `false` | Report what `update`, `autoupdate` or `config migrate` would change, and stop. |
 | `POLLEN_FORCE` | no | `false` | Let `update` take over a skill directory or an agent file it did not install. |
 | `POLLEN_ALLOW_HIDDEN_CHARACTERS` | no | `false` | Let `update` and `validate` accept a skill or an agent whose files hold invisible characters, with a warning for each file. |
-| `POLLEN_ALLOW_UNTAGGED_REVISION` | no | `false` | Let `update` and `validate` accept a git source pinned to a commit no tag of its repository points to, with a warning, as `--allow-untagged-revision` does. A `# vX.Y.Z` comment naming another release is refused all the same. |
+| `POLLEN_ALLOW_UNPUBLISHED_REVISION` | no | `false` | Let `update` and `validate` accept a git source pinned to a commit no tag or branch of its repository holds, with a warning, as `--allow-unpublished-revision` does. A `# vX.Y.Z` comment naming another release is refused all the same. |
 | `POLLEN_LOG_FILTER` | no | `warn` | `tracing` filter directive, e.g. `info` to follow each skill as it is installed, or `pollen=debug`. |
 | `POLLEN_LOG_FORMAT` | no | `text` | Format of the logs on stderr, `text` or `json` (one object per line), as `--log-format` does. |
 | `POLLEN_REVISION` | no | newest release | The tag, branch or commit `show` reads, as `--revision` does. |

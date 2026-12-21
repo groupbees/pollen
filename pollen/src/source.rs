@@ -50,7 +50,7 @@ pub struct Fetcher {
     base_dir: PathBuf,
     cache_dir: PathBuf,
     offline: bool,
-    allow_untagged: bool,
+    allow_unpublished: bool,
     well_known: Arc<WellKnown>,
 }
 
@@ -68,17 +68,17 @@ impl Fetcher {
             base_dir,
             cache_dir,
             offline,
-            allow_untagged: false,
+            allow_unpublished: false,
             well_known,
         }
     }
 
-    /// Deploy a git source pinned to a commit no tag points to, with a
-    /// warning, instead of refusing it. A comment naming another release than
+    /// Deploy a git source pinned to a commit no tag or branch of its
+    /// repository holds, with a warning, instead of refusing it. A comment naming another release than
     /// the commit's is refused all the same.
     #[must_use]
-    pub const fn allow_untagged_revisions(mut self, allow: bool) -> Self {
-        self.allow_untagged = allow;
+    pub const fn allow_unpublished_revisions(mut self, allow: bool) -> Self {
+        self.allow_unpublished = allow;
         self
     }
 }
@@ -88,7 +88,7 @@ impl Materializer for Fetcher {
         let base_dir = self.base_dir.clone();
         let cache_dir = self.cache_dir.clone();
         let offline = self.offline;
-        let allow_untagged = self.allow_untagged;
+        let allow_unpublished = self.allow_unpublished;
         let well_known = Arc::clone(&self.well_known);
         let repo = repo.clone();
 
@@ -111,7 +111,7 @@ impl Materializer for Fetcher {
                         release.as_deref(),
                         &cache_dir,
                         offline,
-                        allow_untagged,
+                        allow_unpublished,
                     )
                     .await
                 }

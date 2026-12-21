@@ -487,7 +487,7 @@ async fn run_validate(args: &[&str]) -> anyhow::Result<()> {
         config_only,
         pinned,
         allow_hidden_characters,
-        allow_untagged_revision,
+        allow_unpublished_revision,
     } = &cli.command
     else {
         panic!("not a validate invocation");
@@ -499,7 +499,7 @@ async fn run_validate(args: &[&str]) -> anyhow::Result<()> {
         *pinned,
         pollen::command::Allow {
             hidden_characters: *allow_hidden_characters,
-            untagged_revisions: *allow_untagged_revision,
+            unpublished_revisions: *allow_unpublished_revision,
         },
     )
     .await
@@ -638,6 +638,17 @@ async fn validation_refuses_a_pinned_commit_that_is_not_a_release_of_the_origin(
     write_skill(&origin.path().join("skills/demo"), "demo");
     commit_and_tag(origin.path(), "v1.0.0");
     let released = rev_parse(origin.path());
+    git(
+        origin.path(),
+        &["commit", "--quiet", "--allow-empty", "--message", "on main"],
+    );
+    let on_main = rev_parse(origin.path());
+    // GitHub serves a fork's commit through the upstream URL; a deleted
+    // branch whose commit the remote still serves stands in for it.
+    git(
+        origin.path(),
+        &["config", "uploadpack.allowAnySHA1InWant", "true"],
+    );
     git(origin.path(), &["switch", "--quiet", "--create", "fork"]);
     write_skill(&origin.path().join("skills/demo"), "demo");
     std::fs::write(origin.path().join("skills/demo/extra.md"), "Injected.\n").unwrap();
@@ -647,6 +658,11 @@ async fn validation_refuses_a_pinned_commit_that_is_not_a_release_of_the_origin(
         &["commit", "--quiet", "--message", "not released"],
     );
     let impostor = rev_parse(origin.path());
+    git(origin.path(), &["switch", "--quiet", "main"]);
+    git(
+        origin.path(),
+        &["branch", "--quiet", "--delete", "--force", "fork"],
+    );
     let config = |revision: &str, comment: &str| {
         write_config(
             workspace.path(),
@@ -671,21 +687,25 @@ async fn validation_refuses_a_pinned_commit_that_is_not_a_release_of_the_origin(
     validate(config(&released, "  # v1.0.0"), &[])
         .await
         .unwrap();
-    let untagged = validate(config(&impostor, ""), &[]).await.unwrap_err();
+    validate(config(&on_main, ""), &[]).await.unwrap();
+    let unpublished = validate(config(&impostor, ""), &[]).await.unwrap_err();
     let lying = validate(config(&impostor, "  # v1.0.0"), &[])
         .await
         .unwrap_err();
     let lying_allowed = validate(
         config(&impostor, "  # v1.0.0"),
-        &["--allow-untagged-revision"],
+        &["--allow-unpublished-revision"],
     )
     .await
     .unwrap_err();
-    validate(config(&impostor, ""), &["--allow-untagged-revision"])
+    validate(config(&impostor, ""), &["--allow-unpublished-revision"])
         .await
         .unwrap();
 
-    assert!(untagged.contains("no tag points to"), "{untagged}");
+    assert!(
+        unpublished.contains("no tag or branch holds"),
+        "{unpublished}"
+    );
     assert!(
         lying.contains(&format!("`v1.0.0` is commit {released}")),
         "{lying}"

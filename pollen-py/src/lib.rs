@@ -120,7 +120,7 @@ async fn interrupted() -> PyErr {
 
 /// Install, refresh and prune the skills the config declares.
 #[pyfunction]
-#[pyo3(signature = (*, config=None, global_=false, targets=None, clients=None, cache_dir=None, offline=false, credentials_file=None, dry_run=false, force=false, allow_hidden_characters=false, allow_untagged_revision=false))]
+#[pyo3(signature = (*, config=None, global_=false, targets=None, clients=None, cache_dir=None, offline=false, credentials_file=None, dry_run=false, force=false, allow_hidden_characters=false, allow_unpublished_revision=false))]
 // One parameter per Python keyword argument, mirroring the CLI's flags.
 #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
 fn update(
@@ -135,7 +135,7 @@ fn update(
     dry_run: bool,
     force: bool,
     allow_hidden_characters: bool,
-    allow_untagged_revision: bool,
+    allow_unpublished_revision: bool,
 ) -> PyResult<Bound<'_, PyAny>> {
     let options = options(
         config,
@@ -154,7 +154,7 @@ fn update(
             force,
             command::Allow {
                 hidden_characters: allow_hidden_characters,
-                untagged_revisions: allow_untagged_revision,
+                unpublished_revisions: allow_unpublished_revision,
             },
         ),
     )?;
@@ -279,7 +279,7 @@ fn list_installed(
 /// Raises `PollenError` when the config is invalid or a selected skill or
 /// agent is.
 #[pyfunction]
-#[pyo3(signature = (*, config=None, global_=false, targets=None, clients=None, cache_dir=None, offline=false, credentials_file=None, config_only=false, pinned=false, allow_hidden_characters=false, allow_untagged_revision=false))]
+#[pyo3(signature = (*, config=None, global_=false, targets=None, clients=None, cache_dir=None, offline=false, credentials_file=None, config_only=false, pinned=false, allow_hidden_characters=false, allow_unpublished_revision=false))]
 // One parameter per Python keyword argument, mirroring the CLI's flags.
 #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
 fn validate(
@@ -294,7 +294,7 @@ fn validate(
     config_only: bool,
     pinned: bool,
     allow_hidden_characters: bool,
-    allow_untagged_revision: bool,
+    allow_unpublished_revision: bool,
 ) -> PyResult<Bound<'_, PyAny>> {
     let options = options(
         config,
@@ -315,7 +315,7 @@ fn validate(
             pinned,
             command::Allow {
                 hidden_characters: allow_hidden_characters,
-                untagged_revisions: allow_untagged_revision,
+                unpublished_revisions: allow_unpublished_revision,
             },
         ),
     )?;
