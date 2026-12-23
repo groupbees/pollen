@@ -147,7 +147,7 @@ jobs:
 
   homebrew-formula:
     name: homebrew formula
-    runs-on: macos-15
+    runs-on: macos-26
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
     steps:
