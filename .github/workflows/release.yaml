@@ -19,7 +19,7 @@ concurrency:
 jobs:
   version:
     name: version
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -52,7 +52,7 @@ jobs:
     name: sbom
     needs:
       - version
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     env:
       SBOM: pollen-v${{ needs.version.outputs.version }}.cdx.json
     steps:
@@ -168,7 +168,7 @@ jobs:
     name: sdist
     needs:
       - version
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -197,7 +197,7 @@ jobs:
       - binaries
       - wheels
       - sdist
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment:
       name: pypi
       url: https://pypi.org/p/pollen-skills
@@ -224,7 +224,7 @@ jobs:
     # A pre-release keeps its archives as workflow artifacts and gets no page,
     # so the stable release's notes are not a repeat of the rc's.
     if: ${{ !contains(github.ref_name, '-') }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
       # Sigstore signs the attestations with a certificate bound to this run.
@@ -373,7 +373,7 @@ jobs:
     name: docs
     needs:
       - publish
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       actions: write
     steps:
