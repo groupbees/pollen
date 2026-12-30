@@ -638,7 +638,8 @@ fn main(py: Python<'_>) -> PyResult<u8> {
 
 /// The extension module behind the `pollen` package.
 #[pymodule]
-fn _pollen(module: &Bound<'_, PyModule>) -> PyResult<()> {
+#[pyo3(name = "_pollen")]
+fn pollen_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     // Levels are read from Python on every record: the default cache would
     // freeze them at import, before the application configures `logging`.
     pyo3_log::Logger::new(module.py(), pyo3_log::Caching::Loggers)?

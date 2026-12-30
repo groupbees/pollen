@@ -1674,10 +1674,9 @@ mod tests {
     fn cli_clients_leave_out_a_client_the_config_does_not_deploy_for() {
         let config = parse(&format!("version: 2\nclients: opencode\n{V2_LOCAL}")).unwrap();
 
-        assert!(
-            config
-                .all_directories(&Scope::new(&[], &[Client::ClaudeCode], false))
-                .is_empty()
+        assert_eq!(
+            config.all_directories(&Scope::new(&[], &[Client::ClaudeCode], false)),
+            Vec::<PathBuf>::new()
         );
     }
 
@@ -1783,7 +1782,7 @@ mod tests {
         let config = parse(AGENTS).unwrap();
 
         let git = &config.repos[0];
-        assert!(git.paths().is_empty());
+        assert_eq!(git.paths(), []);
         let destinations: Vec<_> = git
             .agents()
             .iter()
@@ -1956,26 +1955,14 @@ mod tests {
         let target = Scope::new(&[PathBuf::from("out")], &[], false);
         let client = Scope::new(&[], &[Client::OpenCode], false);
 
-        assert!(
-            config
-                .agent_directories(&shared.destination, &target)
-                .is_empty()
-        );
-        assert!(config.all_agent_directories(&target).is_empty());
+        assert_eq!(config.agent_directories(&shared.destination, &target), []);
+        assert_eq!(config.all_agent_directories(&target), Vec::<PathBuf>::new());
         assert_eq!(
             agent_dirs(&config.agent_directories(&default.destination, &client)),
             [(".opencode/agents".to_owned(), Some(Client::OpenCode))]
         );
-        assert!(
-            config
-                .agent_directories(&claude.destination, &client)
-                .is_empty()
-        );
-        assert!(
-            config
-                .agent_directories(&shared.destination, &client)
-                .is_empty()
-        );
+        assert_eq!(config.agent_directories(&claude.destination, &client), []);
+        assert_eq!(config.agent_directories(&shared.destination, &client), []);
     }
 
     #[test]

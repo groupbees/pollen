@@ -984,7 +984,7 @@ mod well_known {
             .await
             .unwrap();
 
-        assert!(outcome.digests.is_empty());
+        assert_eq!(outcome.digests, []);
         assert!(std::fs::read_to_string(&config).unwrap().contains(&old));
     }
 
@@ -1024,7 +1024,7 @@ mod well_known {
         let frozen = autoupdate::apply(&options, true, false, None)
             .await
             .unwrap();
-        assert!(frozen.digests.is_empty());
+        assert_eq!(frozen.digests, []);
         assert_eq!(std::fs::read_to_string(&config).unwrap(), follow);
 
         std::fs::write(
