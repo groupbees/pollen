@@ -97,7 +97,10 @@ impl Client {
     fn with_timeouts(credentials: Credentials, timeouts: Timeouts) -> Result<Self> {
         // reqwest is built without a default rustls provider. An error means
         // one is installed already, by an earlier client or the host process.
+        // rustls 0.23.48 deprecates ring only for lacking post-quantum key
+        // exchange; without the allow, `-D warnings` fails the build.
         #[cfg(not(windows))]
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let inner = reqwest::Client::builder()
             .user_agent(concat!("pollen/", env!("CARGO_PKG_VERSION")))
