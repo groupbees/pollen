@@ -28,5 +28,9 @@
 		"@biomejs/biome": "2.6.8",
 		"@types/node": "26.6.6",
 		"typescript": "6.0.3"
+	},
+	"overrides": {
+		"domutils": "^4.1.0",
+		"css-what": "^8.1.0"
 	}
 }
