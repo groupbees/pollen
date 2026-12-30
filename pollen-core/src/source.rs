@@ -42,7 +42,7 @@ pub trait Materializer {
 /// # Errors
 ///
 /// When either path cannot be canonicalised, or the result leaves `root`.
-pub fn contained_join(root: &Path, relative: &Path) -> Result<PathBuf> {
+pub(crate) fn contained_join(root: &Path, relative: &Path) -> Result<PathBuf> {
     let joined = root.join(relative);
     let canonical_root = root.canonicalize()?;
     let canonical = joined.canonicalize()?;

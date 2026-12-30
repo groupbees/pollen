@@ -9,7 +9,7 @@ use anyhow::{Context as _, Result, bail};
 use crate::agent::{self, Details};
 use crate::config::{Client, Config, Scope, directory_key};
 use crate::deploy;
-use crate::plan::{self, Planned};
+use crate::plan::{self, Allow, Planned};
 use crate::source::Materializer;
 use crate::state::{InstalledSkill, Kind, State};
 
@@ -163,6 +163,17 @@ impl fmt::Display for Report {
     }
 }
 
+/// How a run of [`update`] behaves. The default writes, takes nothing over and
+/// relaxes no check.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UpdateOptions {
+    /// Report what would change without writing it.
+    pub dry_run: bool,
+    /// Take over what pollen did not install, or another config manages.
+    pub force: bool,
+    pub allow: Allow,
+}
+
 /// Bring every directory `config` deploys into in `scope` in line with it,
 /// and prune the known client directories it owns but sends nothing to.
 ///
@@ -176,16 +187,19 @@ impl fmt::Display for Report {
 /// When a source cannot be fetched, a selected skill or agent is invalid,
 /// two sources send the same name to one directory, a directory would
 /// receive both kinds or holds the other kind, or a directory holds an
-/// unmanaged entry of that name and `force` is not set.
+/// unmanaged entry of that name and [`UpdateOptions::force`] is not set.
 pub async fn update(
     config: &Config,
     scope: &Scope,
     materializer: &impl Materializer,
-    dry_run: bool,
-    force: bool,
-    allow_hidden_characters: bool,
+    options: UpdateOptions,
 ) -> Result<Report> {
-    let plan = plan::build(config, scope, materializer, allow_hidden_characters).await?;
+    let UpdateOptions {
+        dry_run,
+        force,
+        allow,
+    } = options;
+    let plan = plan::build(config, scope, materializer, allow).await?;
     if !plan.problems.is_empty() {
         for problem in &plan.problems {
             tracing::error!("{}", problem.message);
@@ -596,12 +610,22 @@ mod tests {
         let config = config_with(1);
         let mock = materializer(source.path());
 
-        let first = update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap();
-        let second = update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        let first = update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
+        let second = update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(actions(&first), [(Action::Added, "demo")]);
         assert_eq!(actions(&second), [(Action::Unchanged, "demo")]);
@@ -622,13 +646,23 @@ mod tests {
         let config = config_with(1);
         let mock = materializer(source.path());
 
-        update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
         write_skill(source.path(), "demo", "A better demo skill.");
-        let summary = update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        let summary = update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(actions(&summary), [(Action::Updated, "demo")]);
         assert!(
@@ -646,13 +680,23 @@ mod tests {
         let config = config_with(1);
         let mock = materializer(source.path());
 
-        update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
         std::fs::write(target.path().join("demo/SKILL.md"), "tampered").unwrap();
-        let summary = update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        let summary = update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(actions(&summary), [(Action::Updated, "demo")]);
     }
@@ -666,13 +710,23 @@ mod tests {
         let config = config_with(1);
         let mock = materializer(source.path());
 
-        update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
         std::fs::remove_dir_all(source.path().join("skills/gone")).unwrap();
-        let summary = update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        let summary = update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(
             actions(&summary),
@@ -692,10 +746,15 @@ mod tests {
         let config = config_with(1);
         let mock = materializer(source.path());
 
-        let error = update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap_err()
-            .to_string();
+        let error = update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
 
         assert!(error.contains("--force"), "{error}");
         assert_eq!(
@@ -744,7 +803,17 @@ mod tests {
 
         for dry_run in [false, true] {
             for force in [false, true] {
-                let result = update(&config, &one(&target), &mock, dry_run, force, false).await;
+                let result = update(
+                    &config,
+                    &one(&target),
+                    &mock,
+                    UpdateOptions {
+                        dry_run,
+                        force,
+                        ..UpdateOptions::default()
+                    },
+                )
+                .await;
 
                 assert!(result.is_err(), "unsafe state must refuse before mutation");
                 assert_eq!(
@@ -782,9 +851,14 @@ mod tests {
         let config = config_owned_by(configs.path(), "a.yaml");
         let mock = materializer(source.path());
 
-        update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(
             State::load(target.path()).unwrap().config,
@@ -802,13 +876,18 @@ mod tests {
         let second = config_owned_by(configs.path(), "b.yaml");
         let mock = materializer(source.path());
 
-        update(&first, &one(target.path()), &mock, false, false, false)
+        update(&first, &one(target.path()), &mock, UpdateOptions::default())
             .await
             .unwrap();
-        let error = update(&second, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap_err()
-            .to_string();
+        let error = update(
+            &second,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
 
         assert!(error.contains("managed by another config"), "{error}");
         assert_eq!(State::load(target.path()).unwrap().config, Some(first.file));
@@ -824,12 +903,20 @@ mod tests {
         let second = config_owned_by(configs.path(), "b.yaml");
         let mock = materializer(source.path());
 
-        update(&first, &one(target.path()), &mock, false, false, false)
+        update(&first, &one(target.path()), &mock, UpdateOptions::default())
             .await
             .unwrap();
-        update(&second, &one(target.path()), &mock, false, true, false)
-            .await
-            .unwrap();
+        update(
+            &second,
+            &one(target.path()),
+            &mock,
+            UpdateOptions {
+                force: true,
+                ..UpdateOptions::default()
+            },
+        )
+        .await
+        .unwrap();
 
         assert_eq!(
             State::load(target.path()).unwrap().config,
@@ -847,13 +934,18 @@ mod tests {
         let current = config_owned_by(configs.path(), "new.yaml");
         let mock = materializer(source.path());
 
-        update(&moved, &one(target.path()), &mock, false, false, false)
+        update(&moved, &one(target.path()), &mock, UpdateOptions::default())
             .await
             .unwrap();
         std::fs::remove_file(&moved.file).unwrap();
-        let summary = update(&current, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        let summary = update(
+            &current,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(actions(&summary), [(Action::Unchanged, "demo")]);
         assert_eq!(
@@ -870,16 +962,26 @@ mod tests {
         write_skill(source.path(), "demo", "A demo skill.");
         let config = config_owned_by(configs.path(), "a.yaml");
         let mock = materializer(source.path());
-        update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
         let mut legacy = State::load(target.path()).unwrap();
         legacy.config = None;
         legacy.save(target.path()).unwrap();
 
-        let summary = update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        let summary = update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(actions(&summary), [(Action::Unchanged, "demo")]);
         assert_eq!(
@@ -899,14 +1001,24 @@ mod tests {
         let config = config_with(1);
         let mock = materializer(source.path());
 
-        update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap_err();
+        update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap_err();
         let recorded = State::load(target.path()).unwrap();
         std::fs::remove_dir_all(target.path().join("beta")).unwrap();
-        let retry = update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        let retry = update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
 
         assert!(recorded.entries.contains_key("alpha"));
         assert!(!recorded.entries.contains_key("beta"));
@@ -926,9 +1038,17 @@ mod tests {
         let config = config_with(1);
         let mock = materializer(source.path());
 
-        let summary = update(&config, &one(target.path()), &mock, false, true, false)
-            .await
-            .unwrap();
+        let summary = update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions {
+                force: true,
+                ..UpdateOptions::default()
+            },
+        )
+        .await
+        .unwrap();
 
         assert_eq!(actions(&summary), [(Action::Updated, "demo")]);
         assert!(
@@ -946,9 +1066,17 @@ mod tests {
         let config = config_with(1);
         let mock = materializer(source.path());
 
-        let summary = update(&config, &one(target.path()), &mock, true, false, false)
-            .await
-            .unwrap();
+        let summary = update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions {
+                dry_run: true,
+                ..UpdateOptions::default()
+            },
+        )
+        .await
+        .unwrap();
 
         assert_eq!(actions(&summary), [(Action::Added, "demo")]);
         assert!(summary.summaries[0].dry_run);
@@ -964,10 +1092,15 @@ mod tests {
         let config = config_with(2);
         let mock = materializer(source.path());
 
-        let error = update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap_err()
-            .to_string();
+        let error = update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
 
         assert!(
             error.contains("two sources provide the skill `demo` in"),
@@ -989,10 +1122,15 @@ mod tests {
         let config = config_with(1);
         let mock = materializer(source.path());
 
-        let error = update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap_err()
-            .to_string();
+        let error = update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
 
         assert!(error.contains("skill(s) are invalid"), "{error}");
         assert!(!target.path().join("Bad-Name").exists());
@@ -1012,17 +1150,32 @@ mod tests {
         let config = config_with(1);
         let mock = materializer(source.path());
 
-        let error = update(&config, &one(target.path()), &mock, false, false, false)
-            .await
-            .unwrap_err()
-            .to_string();
+        let error = update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
 
         assert!(error.contains("skill(s) are invalid"), "{error}");
         assert!(!target.path().join("demo").exists());
 
-        update(&config, &one(target.path()), &mock, false, false, true)
-            .await
-            .unwrap();
+        update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions {
+                allow: Allow {
+                    hidden_characters: true,
+                },
+                ..UpdateOptions::default()
+            },
+        )
+        .await
+        .unwrap();
         assert!(target.path().join("demo/SKILL.md").is_file());
     }
 
@@ -1040,9 +1193,7 @@ mod tests {
             &config,
             &targets(&[claude.clone(), agents.clone()]),
             &mock,
-            false,
-            false,
-            false,
+            UpdateOptions::default(),
         )
         .await
         .unwrap();
@@ -1065,16 +1216,14 @@ mod tests {
         let config = config_with(1);
         let mock = materializer(source.path());
 
-        update(&config, &one(&claude), &mock, false, false, false)
+        update(&config, &one(&claude), &mock, UpdateOptions::default())
             .await
             .unwrap();
         let report = update(
             &config,
             &targets(&[claude, agents]),
             &mock,
-            false,
-            false,
-            false,
+            UpdateOptions::default(),
         )
         .await
         .unwrap();
@@ -1092,9 +1241,14 @@ mod tests {
         let config = config_owned_by(configs.path(), "a.yaml");
         let mock = materializer(source.path());
 
-        let report = update(&config, &plain(root.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        let report = update(
+            &config,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
 
         let visited: Vec<_> = report.summaries.iter().map(|s| s.target.clone()).collect();
         assert_eq!(
@@ -1130,22 +1284,28 @@ mod tests {
         };
         let mock = materializer(source.path());
         let agents = root.path().join(".agents/skills");
-        update(&both, &plain(root.path()), &mock, false, false, false)
+        update(&both, &plain(root.path()), &mock, UpdateOptions::default())
             .await
             .unwrap();
 
-        let dry = update(&claude_only, &plain(root.path()), &mock, true, false, false)
-            .await
-            .unwrap();
+        let dry = update(
+            &claude_only,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions {
+                dry_run: true,
+                ..UpdateOptions::default()
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(dry.summaries[1].target, agents);
         assert!(State::path(&agents).is_file());
         let report = update(
             &claude_only,
             &plain(root.path()),
             &mock,
-            false,
-            false,
-            false,
+            UpdateOptions::default(),
         )
         .await
         .unwrap();
@@ -1167,9 +1327,7 @@ mod tests {
             &claude_only,
             &plain(root.path()),
             &mock,
-            false,
-            false,
-            false,
+            UpdateOptions::default(),
         )
         .await
         .unwrap();
@@ -1185,13 +1343,18 @@ mod tests {
         let config = config_owned_by(configs.path(), "a.yaml");
         let mock = materializer(source.path());
         let claude = root.path().join(".claude/skills");
-        update(&config, &plain(root.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        update(
+            &config,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
         std::fs::create_dir_all(claude.join("handwritten")).unwrap();
 
         let moved = sending(config, Destination::Clients(vec![Client::OpenCode]));
-        update(&moved, &plain(root.path()), &mock, false, false, false)
+        update(&moved, &plain(root.path()), &mock, UpdateOptions::default())
             .await
             .unwrap();
 
@@ -1208,13 +1371,18 @@ mod tests {
         write_skill(source.path(), "demo", "A demo skill.");
         let config = config_owned_by(configs.path(), "a.yaml");
         let mock = materializer(source.path());
-        update(&config, &plain(root.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        update(
+            &config,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
 
         let out = root.path().join("out");
         let moved = sending(config, Destination::Targets(vec![out.clone()]));
-        let report = update(&moved, &plain(root.path()), &mock, false, false, false)
+        let report = update(&moved, &plain(root.path()), &mock, UpdateOptions::default())
             .await
             .unwrap();
 
@@ -1243,14 +1411,12 @@ mod tests {
             &other,
             &targets(std::slice::from_ref(&agents)),
             &mock,
-            false,
-            false,
-            false,
+            UpdateOptions::default(),
         )
         .await
         .unwrap();
 
-        let report = update(&mine, &plain(root.path()), &mock, false, false, false)
+        let report = update(&mine, &plain(root.path()), &mock, UpdateOptions::default())
             .await
             .unwrap();
 
@@ -1266,9 +1432,14 @@ mod tests {
         write_skill(source.path(), "demo", "A demo skill.");
         let config = config_owned_by(configs.path(), "a.yaml");
         let mock = materializer(source.path());
-        update(&config, &plain(root.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        update(
+            &config,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
         let elsewhere = root.path().join("elsewhere");
         let claude_only = Scope {
             cli: Destination::Clients(vec![Client::ClaudeCode]),
@@ -1278,7 +1449,7 @@ mod tests {
         };
 
         for scope in [one(&elsewhere), claude_only] {
-            let report = update(&config, &scope, &mock, false, false, false)
+            let report = update(&config, &scope, &mock, UpdateOptions::default())
                 .await
                 .unwrap();
 
@@ -1302,9 +1473,14 @@ mod tests {
         }
         let mock = materializer(source.path());
 
-        let report = update(&config, &plain(root.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        let report = update(
+            &config,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(report.count(Action::Added), 2);
         let claude = State::load(&root.path().join(".claude/skills")).unwrap();
@@ -1326,10 +1502,15 @@ mod tests {
         config.clients = Some(vec![Client::ClaudeCode]);
         let mock = materializer(source.path());
 
-        let error = update(&config, &plain(root.path()), &mock, false, false, false)
-            .await
-            .unwrap_err()
-            .to_string();
+        let error = update(
+            &config,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
 
         assert!(
             error.contains("two sources provide the skill `demo` in"),
@@ -1377,12 +1558,22 @@ mod tests {
         let config = with_agents(config_with(0), Destination::Default);
         let mock = materializer(source.path());
 
-        let first = update(&config, &plain(root.path()), &mock, false, false, false)
-            .await
-            .unwrap();
-        let second = update(&config, &plain(root.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        let first = update(
+            &config,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
+        let second = update(
+            &config,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(first.count(Action::Added), 4);
         assert_eq!(second.count(Action::Unchanged), 4);
@@ -1423,7 +1614,7 @@ mod tests {
         let mock = materializer(source.path());
 
         let both = with_agents(config_with(0), Destination::Default);
-        let error = update(&both, &plain(root.path()), &mock, false, false, false)
+        let error = update(&both, &plain(root.path()), &mock, UpdateOptions::default())
             .await
             .unwrap_err()
             .to_string();
@@ -1431,9 +1622,14 @@ mod tests {
         assert!(!root.path().join(".opencode").exists());
 
         let opencode = with_agents(config_with(0), Destination::Clients(vec![Client::OpenCode]));
-        update(&opencode, &plain(root.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        update(
+            &opencode,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
         assert!(root.path().join(".opencode/agents/helper.md").is_file());
     }
 
@@ -1450,9 +1646,7 @@ mod tests {
             &config,
             &plain(root.path()),
             &materializer(source.path()),
-            false,
-            false,
-            false,
+            UpdateOptions::default(),
         )
         .await
         .unwrap();
@@ -1478,14 +1672,24 @@ mod tests {
         let config = with_agents(config_with(0), Destination::Clients(vec![Client::OpenCode]));
         let mock = materializer(source.path());
 
-        update(&config, &plain(root.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        update(
+            &config,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
         std::fs::write(agents.join("kept.md"), "tampered").unwrap();
         std::fs::remove_file(source.path().join("agents/gone.md")).unwrap();
-        let report = update(&config, &plain(root.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        let report = update(
+            &config,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(
             actions(&report),
@@ -1513,14 +1717,27 @@ mod tests {
         let config = with_agents(config_with(0), Destination::Clients(vec![Client::OpenCode]));
         let mock = materializer(source.path());
 
-        let error = update(&config, &plain(root.path()), &mock, false, false, false)
-            .await
-            .unwrap_err()
-            .to_string();
+        let error = update(
+            &config,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
         assert!(error.contains("--force"), "{error}");
-        update(&config, &plain(root.path()), &mock, false, true, false)
-            .await
-            .unwrap();
+        update(
+            &config,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions {
+                force: true,
+                ..UpdateOptions::default()
+            },
+        )
+        .await
+        .unwrap();
 
         assert_ne!(
             std::fs::read_to_string(root.path().join(".opencode/agents/mine.md")).unwrap(),
@@ -1541,9 +1758,7 @@ mod tests {
             &config,
             &one(&out),
             &materializer(source.path()),
-            false,
-            false,
-            false,
+            UpdateOptions::default(),
         )
         .await
         .unwrap();
@@ -1565,19 +1780,32 @@ mod tests {
             Destination::Clients(vec![Client::ClaudeCode]),
         );
         let mock = materializer(source.path());
-        update(&config, &plain(root.path()), &mock, false, false, false)
-            .await
-            .unwrap();
+        update(
+            &config,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
 
         for force in [false, true] {
-            let error = update(&config, &one(&agents), &mock, false, force, false)
-                .await
-                .unwrap_err()
-                .to_string();
+            let error = update(
+                &config,
+                &one(&agents),
+                &mock,
+                UpdateOptions {
+                    force,
+                    ..UpdateOptions::default()
+                },
+            )
+            .await
+            .unwrap_err()
+            .to_string();
             assert!(error.contains("holds agents pollen deployed"), "{error}");
         }
         let skills = root.path().join("skills-out");
-        update(&config, &one(&skills), &mock, false, false, false)
+        update(&config, &one(&skills), &mock, UpdateOptions::default())
             .await
             .unwrap();
         let into_skills = with_agents(config_with(0), Destination::Targets(vec![skills]));
@@ -1585,9 +1813,7 @@ mod tests {
             &into_skills,
             &plain(root.path()),
             &mock,
-            false,
-            false,
-            false,
+            UpdateOptions::default(),
         )
         .await
         .unwrap_err()
@@ -1611,9 +1837,7 @@ mod tests {
             &config,
             &plain(root.path()),
             &materializer(source.path()),
-            false,
-            false,
-            false,
+            UpdateOptions::default(),
         )
         .await
         .unwrap_err()
@@ -1641,9 +1865,7 @@ mod tests {
             &config,
             &plain(root.path()),
             &materializer(source.path()),
-            false,
-            false,
-            false,
+            UpdateOptions::default(),
         )
         .await
         .unwrap_err()
@@ -1668,9 +1890,7 @@ mod tests {
             &with_agents(owned.clone(), Destination::Default),
             &plain(root.path()),
             &mock,
-            false,
-            false,
-            false,
+            UpdateOptions::default(),
         )
         .await
         .unwrap();
@@ -1680,9 +1900,7 @@ mod tests {
             &claude_only,
             &plain(root.path()),
             &mock,
-            false,
-            false,
-            false,
+            UpdateOptions::default(),
         )
         .await
         .unwrap();
@@ -1710,9 +1928,7 @@ mod tests {
             &config_owned_by(configs.path(), "a.yaml"),
             &plain(root.path()),
             &materializer(source.path()),
-            false,
-            false,
-            false,
+            UpdateOptions::default(),
         )
         .await
         .unwrap();

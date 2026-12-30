@@ -1,5 +1,5 @@
 use anyhow::Result;
-use pollen_core::update::{Report, update};
+use pollen_core::update::{Report, UpdateOptions, update};
 
 use crate::cli::Options;
 use crate::command::{Allow, Context};
@@ -24,9 +24,11 @@ pub async fn report(options: &Options, dry_run: bool, force: bool, allow: Allow)
         &context.config,
         &context.scope,
         &fetcher,
-        dry_run,
-        force,
-        allow.hidden_characters,
+        UpdateOptions {
+            dry_run,
+            force,
+            allow: allow.content,
+        },
     )
     .await
 }

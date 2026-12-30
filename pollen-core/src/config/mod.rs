@@ -6,7 +6,7 @@
 //! version; [`Config`] and [`Repo`] are what every command reads, whatever
 //! version the file was written in.
 
-pub mod raw;
+pub(crate) mod raw;
 
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
@@ -440,6 +440,9 @@ impl Scope {
 
 /// Where a client following the XDG layout reads its user configuration, on
 /// every platform: a non-empty `$XDG_CONFIG_HOME`, else `~/.config`.
+///
+/// It mirrors the client, relative values included, so it differs on purpose
+/// from the rule `pollen` applies to its own files (`user_dirs`).
 fn user_config_home(xdg: Option<&OsStr>, home: Option<&Path>) -> PathBuf {
     match xdg.filter(|xdg| !xdg.is_empty()) {
         Some(xdg) => PathBuf::from(xdg),

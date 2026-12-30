@@ -37,6 +37,9 @@ pub fn global_config_path() -> PathBuf {
 /// everywhere (a relative one is ignored, as the XDG spec says), then the
 /// platform's own directory on Windows (`%APPDATA%`), else `~/.config` — on
 /// macOS too, where CLI tools follow XDG rather than `~/Library`.
+///
+/// It places pollen's own files. Where a client reads its configuration is
+/// another rule, on purpose: `pollen_core::config` mirrors that client.
 fn user_config_dir(
     xdg: Option<OsString>,
     home: Option<PathBuf>,

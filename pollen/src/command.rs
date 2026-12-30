@@ -11,6 +11,7 @@ mod yaml_lines;
 use std::path::{Path, PathBuf};
 
 use pollen_core::config::{Config, Scope};
+use pollen_core::plan;
 use pollen_core::state::Kind;
 use pollen_core::update::directories;
 
@@ -21,9 +22,8 @@ use crate::user_dirs;
 /// The checks a run relaxes, each one for sources the user trusts.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Allow {
-    /// Take skills and agents whose files hold invisible characters, with a
-    /// warning for each.
-    pub hidden_characters: bool,
+    /// The checks on what the sources hold, which the core runs.
+    pub content: plan::Allow,
     /// Take git sources pinned to a commit no tag or branch of theirs holds,
     /// with a warning for each.
     pub unpublished_revisions: bool,

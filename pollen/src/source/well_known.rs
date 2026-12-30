@@ -9,10 +9,10 @@ use anyhow::{Context, Result, bail};
 use pollen_core::config::{IndexSelection, Repo, is_digest};
 use pollen_core::skill::{self, SKILL_FILE};
 use pollen_core::source::{Fetched, Materialized};
-use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::OnceCell;
+use url::Url;
 
 use super::archive::{self, Format};
 use crate::credentials::Credentials;

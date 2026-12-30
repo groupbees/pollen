@@ -113,7 +113,7 @@ pub async fn check(
         &context.config,
         &context.scope,
         &context.fetcher(options, allow),
-        allow.hidden_characters,
+        allow.content,
     )
     .await
     .with_context(|| path.display().to_string())?;

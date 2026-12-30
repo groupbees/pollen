@@ -12,6 +12,15 @@ use crate::source::{Materializer, relative_slug};
 use crate::state::Kind;
 use crate::{deploy, discovery};
 
+/// The checks on what the sources hold that a run relaxes, each one for
+/// sources the user trusts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Allow {
+    /// Take skills and agents whose files hold invisible characters, with a
+    /// warning for each.
+    pub hidden_characters: bool,
+}
+
 /// One skill or agent the config selects, ready to be installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Planned {
@@ -156,7 +165,7 @@ impl Targets {
 /// `scope`. An agent is checked against the rules of every client it is
 /// deployed for.
 ///
-/// With `allow_hidden_characters`, a skill or an agent holding invisible
+/// With [`Allow::hidden_characters`], a skill or an agent holding invisible
 /// characters is selected, with a warning, rather than reported as a
 /// problem.
 ///
@@ -169,7 +178,7 @@ pub async fn build(
     config: &Config,
     scope: &Scope,
     materializer: &impl Materializer,
-    allow_hidden_characters: bool,
+    allow: Allow,
 ) -> Result<Plan> {
     let mut targets = Targets::default();
     let mut plan = Plan::default();
@@ -212,7 +221,7 @@ pub async fn build(
         }
 
         for (dir, source_path, digest, destination) in candidates {
-            let frontmatter = match skill::load(&dir, allow_hidden_characters) {
+            let frontmatter = match skill::load(&dir, allow.hidden_characters) {
                 Ok(frontmatter) => frontmatter,
                 Err(error) => {
                     plan.problems.push(Problem {
@@ -244,7 +253,7 @@ pub async fn build(
             config,
             scope,
             &origin,
-            allow_hidden_characters,
+            allow.hidden_characters,
             &mut targets,
             &mut plan,
         )?;

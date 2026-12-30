@@ -1,6 +1,6 @@
 # 0006. Extract a platform-neutral core crate
 
-- **Status**: accepted
+- **Status**: proposed
 - **Date**: 2026-12-30
 
 ## Context
@@ -20,7 +20,9 @@ find the home directory are the exceptions.
 ## Decision
 
 A workspace member, `pollen-core`, holds the config, its schema, the skill and
-agent rules, discovery, the plan, the deployment and the state file.
+agent rules, discovery, the plan, the deployment, the state file, and what
+makes a `well-known` source trustworthy: reading its index, selecting from it,
+checking each digest and unpacking the artifact.
 `pollen` keeps git, HTTP, credentials, signals, the subcommands and the CLI,
 and depends on the core. `pollen-py` depends on both.
 
@@ -37,6 +39,9 @@ flowchart LR
   returns a directory. Credentials, the cache and offline mode belong to the
   implementation, so the core never sees a token. It stays async, and its
   future no longer has to be `Send`, which a browser's futures are not.
+- **The core verifies `well-known` artifacts, the host downloads them.** The
+  host hands over the bytes; HTTP, credentials and the cache stay on its side.
+  No host rewrites an integrity check.
 - **`outdated` and `autoupdate` stay in `pollen`**, without a second trait for
   listing tags: only one implementation of it exists.
 - **The core picks no async runtime.** It awaits the host's future and nothing
@@ -44,8 +49,11 @@ flowchart LR
 - **The core writes through `std::fs`.**
 - **The host hands over the user's directories**, as `UserDirs`: the core
   reads neither `HOME` nor `XDG_CONFIG_HOME`.
-- **The core takes no options type**: `update` takes the config, the scope,
-  the materializer and its flags. `cli::Options` stays in `pollen`.
+- **The core has its own options**, `UpdateOptions` and the checks it can
+  relax. `cli::Options` and what concerns fetching stay in `pollen`.
+- **Only what another crate uses is public.** The copy and the fingerprint of
+  a tree, the hidden-character scan and the serde shapes of the config are
+  private to the core.
 - **The crate is not published** (`publish = false`), and shares the workspace
   version.
 
@@ -58,8 +66,10 @@ flowchart LR
   `wasm-bindgen`, every `std::fs` call fails, so a host there cannot load a
   config or deploy. It runs the core on `wasm32-wasip1` with a filesystem the
   host provides, or the core first gains a filesystem boundary.
-- A host that reads `well-known` indexes writes its own reading, digest check
-  and unpacking: that code is in `pollen`, beside its HTTP client.
+- The core depends on `tar`, `zip` and `flate2`, which build for both
+  WebAssembly targets, even for a host that reads no `well-known` source.
+- `Materializer` still trusts its implementation: a host that skips the core's
+  check gets no error.
 - A type has one path: Rust code that imported `pollen::config` imports
   `pollen_core::config`.
 - The core's log targets start with `pollen_core`. The Python bindings rename

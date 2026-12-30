@@ -156,7 +156,9 @@ fn update(
             dry_run,
             force,
             command::Allow {
-                hidden_characters: allow_hidden_characters,
+                content: pollen_core::plan::Allow {
+                    hidden_characters: allow_hidden_characters,
+                },
                 unpublished_revisions: allow_unpublished_revision,
             },
         ),
@@ -317,7 +319,9 @@ fn validate(
             config_only,
             pinned,
             command::Allow {
-                hidden_characters: allow_hidden_characters,
+                content: pollen_core::plan::Allow {
+                    hidden_characters: allow_hidden_characters,
+                },
                 unpublished_revisions: allow_unpublished_revision,
             },
         ),
@@ -642,7 +646,8 @@ fn main(py: Python<'_>) -> PyResult<u8> {
 /// Hands every record to Python under the `pollen` logger.
 ///
 /// `pollen_core` is a logger of its own to `logging`: without this, a level
-/// set on `pollen` would not reach what the core logs.
+/// set on `pollen` would not reach what the core logs. `pyo3_log` cannot
+/// rename a target, so its `install()` gives way to registering this wrapper.
 struct PollenLogger(pyo3_log::Logger);
 
 fn logger_target(target: &str) -> Cow<'_, str> {
@@ -693,6 +698,7 @@ fn pollen_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let logger = pyo3_log::Logger::new(module.py(), pyo3_log::Caching::Loggers)?;
     log::set_boxed_logger(Box::new(PollenLogger(logger)))
         .map_err(|error| PyException::new_err(error.to_string()))?;
+    // What `pyo3_log::Logger::install()` sets by default.
     log::set_max_level(log::LevelFilter::Debug);
     module.add("PollenError", module.py().get_type::<PollenError>())?;
     module.add_function(wrap_pyfunction!(update, module)?)?;

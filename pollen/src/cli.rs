@@ -528,7 +528,9 @@ async fn run(cli: &Cli) -> Result<()> {
             allow_unpublished_revision,
         } => {
             let allow = command::Allow {
-                hidden_characters: *allow_hidden_characters,
+                content: pollen_core::plan::Allow {
+                    hidden_characters: *allow_hidden_characters,
+                },
                 unpublished_revisions: *allow_unpublished_revision,
             };
             command::update::run(options, *dry_run, *force, allow).await
@@ -542,7 +544,9 @@ async fn run(cli: &Cli) -> Result<()> {
             allow_unpublished_revision,
         } => {
             let allow = command::Allow {
-                hidden_characters: *allow_hidden_characters,
+                content: pollen_core::plan::Allow {
+                    hidden_characters: *allow_hidden_characters,
+                },
                 unpublished_revisions: *allow_unpublished_revision,
             };
             command::validate::run(options, configs, *config_only, *pinned, allow).await

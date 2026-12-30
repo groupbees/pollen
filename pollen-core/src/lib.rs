@@ -4,9 +4,9 @@
 
 pub mod agent;
 pub mod config;
-pub mod deploy;
+pub(crate) mod deploy;
 pub mod discovery;
-pub mod hidden;
+pub(crate) mod hidden;
 pub mod plan;
 pub mod schema;
 pub mod skill;
