@@ -10,5 +10,5 @@ system as it stands is described in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 | [0002](0002-fetch-skills-from-well-known-discovery-indexes.md) | Fetch skills from well-known discovery indexes over HTTP | accepted |
 | [0003](0003-version-the-config-format.md) | Version the config format, and parse it apart from running it | accepted |
 | [0004](0004-deploy-agent-definitions-verbatim-per-client.md) | Deploy agent definitions verbatim, per client | accepted |
-| [0005](0005-deploy-agent-hooks-with-consent.md) | Deploy agent hooks from one source, with consent | proposed |
+| [0005](0005-deploy-agent-hooks-with-consent.md) | Deploy agent hooks from one source, with consent | accepted |
 | [0006](0006-extract-a-platform-neutral-core-crate.md) | Extract a platform-neutral core crate | proposed |

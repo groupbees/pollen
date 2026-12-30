@@ -1,6 +1,6 @@
 # 0005. Deploy agent hooks from one source, with consent
 
-- **Status**: proposed
+- **Status**: accepted
 - **Date**: 2026-12-31
 
 ## Context
@@ -123,8 +123,8 @@ frontmatter hooks.
 - In Copilot, a project hook runs only in a trusted folder, and in Claude
   Code only in a trusted workspace. A user-level hook set runs everywhere.
 - A hook directory in `.claude/skills` holds no `SKILL.md`. Copilot CLI skips
-  it without a warning. VS Code and OpenCode also read that directory and
-  must be checked before this record is accepted.
+  it without a warning. VS Code and OpenCode also read that directory, and
+  the change that deploys hook sets checks them first.
 - An older pollen cannot read a state file of version 3 and stops until it is
   upgraded.
 - Copilot hooks need bash, which on Windows means Git Bash. Claude Code
