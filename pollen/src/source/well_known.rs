@@ -533,7 +533,7 @@ mod tests {
             url,
         )
         .unwrap();
-        assert!(index.skills.is_empty());
+        assert_eq!(index.skills, []);
     }
 
     #[test]

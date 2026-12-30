@@ -107,12 +107,15 @@ mod tests {
 
     #[test]
     fn accepts_plain_and_accented_text() {
-        assert!(find("# Déployer\n\nÇa marche — « vraiment ».\n\tindented\n").is_empty());
+        assert_eq!(
+            find("# Déployer\n\nÇa marche — « vraiment ».\n\tindented\n"),
+            []
+        );
     }
 
     #[test]
     fn accepts_windows_line_endings_and_an_opening_byte_order_mark() {
-        assert!(find("\u{feff}---\r\nname: deploy\r\n---\r\n").is_empty());
+        assert_eq!(find("\u{feff}---\r\nname: deploy\r\n---\r\n"), []);
     }
 
     #[test]
@@ -124,7 +127,7 @@ mod tests {
 
     #[test]
     fn accepts_a_non_joiner_inside_a_persian_word() {
-        assert!(find("می\u{200c}خواهم").is_empty());
+        assert_eq!(find("می\u{200c}خواهم"), []);
     }
 
     #[test]

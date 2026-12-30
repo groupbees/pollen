@@ -705,7 +705,7 @@ repos:
             status("v0.2.0", Some("v0.2.0"), "v0.2.0"),
         ];
 
-        assert!(plan(&statuses, false).is_empty());
+        assert_eq!(plan(&statuses, false), []);
     }
 
     #[test]

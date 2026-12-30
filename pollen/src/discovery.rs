@@ -368,6 +368,6 @@ mod tests {
 
         let found = discover(source.path(), &spec("skills", false, Some("^demo$"))).unwrap();
 
-        assert!(found.is_empty());
+        assert_eq!(found, Vec::<PathBuf>::new());
     }
 }
