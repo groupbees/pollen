@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use reqwest::{StatusCode, Url, header};
+use reqwest::{StatusCode, header};
+use url::Url;
 
 use crate::credentials::Credentials;
 

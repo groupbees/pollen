@@ -206,7 +206,12 @@ pub(crate) fn split_frontmatter(text: &str) -> Option<&str> {
 }
 
 /// Validate an authored or persisted skill identifier before using it as a path.
-pub(crate) fn validate_name(name: &str) -> Result<(), ValidationError> {
+///
+/// # Errors
+///
+/// When `name` breaks one of the Agent Skills naming rules, which the error
+/// states.
+pub fn validate_name(name: &str) -> Result<(), ValidationError> {
     let error = |message: &'static str| {
         let mut failure = ValidationError::new("skill_name");
         failure.message = Some(message.into());

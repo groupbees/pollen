@@ -84,7 +84,7 @@
   "crypto_keylength_status": "Met",
   "crypto_keylength_justification": "rustls' defaults offer AES-128/256-GCM and ChaCha20-Poly1305 over X25519, P-256 and P-384, and its certificate verification rejects RSA keys under 2048 bits; nothing smaller can be enabled. On Windows, SChannel follows the system's TLS policy, where an administrator disables smaller keys. https://github.com/groupbees/pollen/blob/main/pollen/src/http.rs",
   "crypto_working_status": "Met",
-  "crypto_working_justification": "Digests are SHA-256 only: a pollen.yaml digest in any other algorithm is rejected. TLS uses rustls' defaults, which include no broken algorithm or mode. https://github.com/groupbees/pollen/blob/main/pollen/src/config/mod.rs https://github.com/groupbees/pollen/blob/main/pollen/src/http.rs",
+  "crypto_working_justification": "Digests are SHA-256 only: a pollen.yaml digest in any other algorithm is rejected. TLS uses rustls' defaults, which include no broken algorithm or mode. https://github.com/groupbees/pollen/blob/main/pollen-core/src/config/mod.rs https://github.com/groupbees/pollen/blob/main/pollen/src/http.rs",
   "crypto_pfs_status": "Met",
   "crypto_pfs_justification": "rustls only negotiates ephemeral (EC)DHE key exchange, in TLS 1.2 and 1.3. On Windows, SChannel follows the system's cipher suite policy. https://github.com/groupbees/pollen/blob/main/pollen/src/http.rs",
   "crypto_password_storage_status": "N/A",

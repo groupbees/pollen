@@ -139,7 +139,7 @@ except pollen.PollenError as error:
 ```
 
 pollen logs through Python's `logging`, under the `pollen` logger, with one
-child logger per Rust module (`pollen.command.update`). Configure it like any
+child logger per Rust module (`pollen.update`). Configure it like any
 other logger, before or after the import:
 
 ```python

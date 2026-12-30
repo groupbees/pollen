@@ -3,14 +3,14 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
+use pollen_core::config::{IndexSelection, Repo, is_commit_id, normalize_origin};
+use pollen_core::version::Version;
 use regex::Regex;
 
 use crate::cli::Options;
 use crate::command::Context;
 use crate::command::outdated::{self, DigestStatus, Entry, Status};
 use crate::command::yaml_lines::{entries, entries_of, items, stage};
-use crate::config::{IndexSelection, Repo, is_commit_id, normalize_origin};
-use crate::version::Version;
 
 /// One `revision:` to rewrite.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -404,7 +404,7 @@ pub fn rewrite_digests(text: &str, bumps: &[DigestBump]) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Config;
+    use pollen_core::config::Config;
 
     const SHA: &str = "acad0f52027cf8f8edf7bfa6a55e13c594d8ee71";
 
@@ -656,7 +656,7 @@ repos:
     }
 
     fn status(revision: &str, current: Option<&str>, latest: &str) -> Status {
-        let tag = |name: &str| crate::version::RemoteTag {
+        let tag = |name: &str| pollen_core::version::RemoteTag {
             name: name.to_owned(),
             commit: if name == latest {
                 "f".repeat(40)

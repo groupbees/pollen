@@ -35,13 +35,29 @@ flowchart LR
 
 ## Components
 
-The workspace holds two crates: [pollen/](pollen/), the library and the CLI,
-and [pollen-py/](pollen-py/), the Python bindings. Each component below maps
-to a module under [pollen/src/](pollen/src/), except the last.
+The workspace holds three crates:
 
-- **[config](pollen/src/config/mod.rs)** — owns `pollen.yaml` and every
+```mermaid
+flowchart LR
+    py["pollen-py"] -->|"runs commands and the CLI"| pollen["pollen"]
+    py -->|"reads result types"| core["pollen-core"]
+    pollen -->|"config, scope, Materializer"| core
+```
+
+- **[pollen-core/](pollen-core/)** — what pollen decides and deploys: the
+  config, the rules, the plan of each directory and its deployment. It
+  reaches no network, starts no process and picks no async runtime; the only
+  effect it has is on the filesystem, through `std::fs`.
+- **[pollen/](pollen/)** — what fetches the sources, the subcommands and the
+  CLI.
+- **[pollen-py/](pollen-py/)** — the Python bindings.
+
+Each component below but the last is a module of the first two, in the crate
+its link points to.
+
+- **[config](pollen-core/src/config/mod.rs)** — owns `pollen.yaml` and every
   rule about it, and keeps parsing apart from running.
-  [config/raw](pollen/src/config/raw.rs) holds one set of serde types per
+  [config/raw](pollen-core/src/config/raw.rs) holds one set of serde types per
   format version, each with its schema and its validation in its own
   vocabulary: a source is a `repo` or a discovery origin (`well-known` in
   `repos` in version 1, an entry of `discovery` in version 2), a git source
@@ -66,10 +82,12 @@ to a module under [pollen/src/](pollen/src/), except the last.
   client: its skill directory, its project and user agent directories, its
   agent file extension, how it names an agent and the frontmatter fields it
   requires. It knows nothing about git or the
-  filesystem beyond reading its own file.
+  filesystem beyond reading its own file, and is handed the user's
+  directories, which [user_dirs](pollen/src/user_dirs.rs) finds.
 - **[source](pollen/src/source.rs)** — turns one source, an entry of `repos`
   or of `discovery`, into a directory on disk, behind the `Materializer`
-  trait. `local` resolves to the config file's own directory; a git source
+  trait [the core](pollen-core/src/source.rs) defines. `local` resolves to the
+  config file's own directory; a git source
   goes through [source/git](pollen/src/source/git.rs), which keeps one checkout per `(url,
   revision)` pair under the cache and shells out to `git`. It resolves the
   revision to a commit and refuses to guess when it cannot. A `well-known`
@@ -88,25 +106,25 @@ to a module under [pollen/src/](pollen/src/), except the last.
   credentials file and turns an origin into a bearer token: by running the
   helper command the file names, at most once per run, or by reading the
   variable it names. It knows nothing about HTTP.
-- **[discovery](pollen/src/discovery.rs)** — walks a materialized source and answers
+- **[discovery](pollen-core/src/discovery.rs)** — walks a materialized source and answers
   which directories each `path` of a repo's `skills` selects, and which
   files each `path` of its `agents` does. A directory holding a `SKILL.md` is
   a skill and is never descended into, so a skill that bundles reference
   material does not spawn phantom children. An agent is a `.md` file directly
   under its `path`, never in a subdirectory.
-- **[schema](pollen/src/schema.rs)** — derives the JSON Schema for `pollen.yaml`
-  from the same types [config/raw](pollen/src/config/raw.rs) deserialises, so the published
+- **[schema](pollen-core/src/schema.rs)** — derives the JSON Schema for `pollen.yaml`
+  from the same types [config/raw](pollen-core/src/config/raw.rs) deserialises, so the published
   schema cannot describe a file the parser would reject. One document covers
   every format version, choosing on `version`. It states the shape;
   the cross-field and semantic rules stay in `config`, which is why a config
   that satisfies the schema can still fail validation.
-- **[skill](pollen/src/skill.rs)** — reads and validates a `SKILL.md`'s YAML
+- **[skill](pollen-core/src/skill.rs)** — reads and validates a `SKILL.md`'s YAML
   frontmatter against the Agent Skills specification. Unknown keys are kept
   out of the model deliberately: agents extend the frontmatter with their own
   fields, and rejecting those would refuse perfectly good skills. It also
   refuses a skill whose text files hold an invisible character, which
-  [hidden](pollen/src/hidden.rs) finds.
-- **[agent](pollen/src/agent.rs)** — reads an agent file and runs the checks
+  [hidden](pollen-core/src/hidden.rs) finds.
+- **[agent](pollen-core/src/agent.rs)** — reads an agent file and runs the checks
   every client shares: a file name following the skill name rules, a YAML
   mapping as frontmatter, no invisible character. Checking it against one
   client applies that client's row: the fields it requires and, for a client
@@ -114,17 +132,17 @@ to a module under [pollen/src/](pollen/src/), except the last.
   reads what the frontmatter grants — tools, model, permission, hooks, MCP
   servers — for `update` and `show` to print. Unknown keys pass, and no value
   is checked against a client's catalogue, such as its models.
-- **[deploy](pollen/src/deploy.rs)** — copies a skill tree and fingerprints it,
+- **[deploy](pollen-core/src/deploy.rs)** — copies a skill tree and fingerprints it,
   and copies an agent file and fingerprints its bytes. Every install is staged
   beside its destination and moved in with a rename. A skill replacement moves
   the previous version aside first so a failed rename can be undone; an agent
   file is replaced by the rename itself, and is staged under a dot-prefixed
   name without `.md`, so no client loads a half-written agent.
-- **[state](pollen/src/state.rs)** — the record of what `pollen` installed in one
+- **[state](pollen-core/src/state.rs)** — the record of what `pollen` installed in one
   target directory, skills or agents, and the only thing that authorises it to
   replace or remove something. Each target carries its own, so targets never
   reason about each other.
-- **[version](pollen/src/version.rs)** — which of a remote's tags are releases
+- **[version](pollen-core/src/version.rs)** — which of a remote's tags are releases
   (stable `vX.Y.Z`), which is newest, and which one a revision stands for.
   `outdated` and `autoupdate` read the tags with `git ls-remote`, without
   fetching, and compare each pinned `well-known` skill with the digest its
@@ -132,6 +150,11 @@ to a module under [pollen/src/](pollen/src/), except the last.
   release they would move to, so they fetch those tags one commit deep.
   `autoupdate` rewrites the `revision:` and `digest:` lines in place rather
   than re-serialising the YAML, so comments and layout survive.
+- **[plan](pollen-core/src/plan.rs)** — the "what should be deployed" half of
+  a run: it materializes every source and collects the skills and agents each
+  directory should hold. `update` and `validate` share it.
+- **[update](pollen-core/src/update.rs)** — the half that touches disk: it
+  brings each directory a run visits in line with the plan.
 - **[command](pollen/src/command.rs)** — the subcommands. `show` checks one source
   out without any config and lists what it holds, invalid skills included,
   and the agents of the directories `--agents` names, each against the client
@@ -139,9 +162,8 @@ to a module under [pollen/src/](pollen/src/), except the last.
   written for.
   `validate` has two depths: the config file alone, which touches no network
   and is what the published pre-commit hook runs, and the full check that
-  fetches every source and reads every skill and agent. `plan` is shared between them:
-  it is the pure "what should be deployed" half, and `update` is the half that
-  touches disk. Each subcommand is a function that returns its result
+  fetches every source and reads every skill and agent. Each subcommand is a
+  function that returns its result
   (`update::report`, `list::installed`, `validate::check`,
   `outdated::statuses`, `autoupdate::apply`, `migrate::apply`,
   `show::inspect`) and a `run`
@@ -345,6 +367,17 @@ refusal to overwrite a hand-written skill into an overwrite. The bare names
 are not read at all, because a fallback keeps the collision it exists to
 remove. Genuine cross-tool standards would keep their own names.
 
+**The core knows no platform.** Whatever cannot build everywhere (git,
+reqwest, processes, signals, the lookup of the user's directories) stays out
+of `pollen-core`, so another host reuses the rules by implementing
+`Materializer` rather than by compiling `pollen` with parts of it disabled.
+The trait's future is not required to be `Send`: a single-threaded host could
+not promise it, and for a caller that needs it the compiler still proves it
+from the concrete type. The core writes through `std::fs` rather than a trait
+of its own, so it deploys only where the standard library has a filesystem:
+it compiles for `wasm32-unknown-unknown`, but every file operation fails
+there. See [ADR 0006](docs/adr/0006-extract-a-platform-neutral-core-crate.md).
+
 **Python bindings run the engine in-process.** The Python package is the
 Rust library compiled into an extension module, not a wrapper around the
 binary, so Python callers get typed results and exceptions without parsing
@@ -358,7 +391,9 @@ poll for pending signals every 100 ms on the calling thread, the only one
 where CPython runs signal handlers. That is what turns Ctrl-C into a
 `KeyboardInterrupt` that drops the command, as `SIGINT` does for the CLI.
 Logs go through the `log` facade to Python's `logging`, under loggers named
-after the Rust modules (`pollen.command.update`). Levels are read from Python
+after the Rust modules (`pollen.source.git`), those of `pollen-core`
+included (`pollen.update`), so one level on `pollen` covers both crates.
+Levels are read from Python
 on every record, so a level configured after `import pollen` takes effect.
 
 **Fingerprints, not timestamps.** A skill is unchanged when the source tree

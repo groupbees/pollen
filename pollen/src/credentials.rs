@@ -7,11 +7,10 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use anyhow::{Context, Result, bail};
+use pollen_core::config::normalize_origin;
 use serde::Deserialize;
 use tokio::process::Command;
 use tokio::sync::OnceCell;
-
-use crate::config::normalize_origin;
 
 /// The parsed credentials file: how to obtain a token for each origin.
 #[derive(Debug, Default)]

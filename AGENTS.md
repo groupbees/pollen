@@ -1,7 +1,8 @@
 # pollen — agent guide
 
-Rust CLI that deploys Agent Skills declared in `pollen.yaml`, with Python
-bindings in `pollen-py/` (PyPI: `pollen-skills`). Design and its
+Rust CLI that deploys Agent Skills declared in `pollen.yaml`: the rules and
+the deployment in `pollen-core/`, the fetching and the CLI in `pollen/`, and
+Python bindings in `pollen-py/` (PyPI: `pollen-skills`). Design and its
 reasons: [ARCHITECTURE.md](ARCHITECTURE.md); workflow and CI:
 [CONTRIBUTING.md](CONTRIBUTING.md). Using pollen (not developing it):
 [`skills/pollen`](skills/pollen/SKILL.md).
@@ -12,6 +13,7 @@ reasons: [ARCHITECTURE.md](ARCHITECTURE.md); workflow and CI:
 task test           # Rust, the Python bindings, the docs site
 task lint           # every pre-commit hook: fmt, clippy, schema, ruff, pyright, docs…
 task lint:windows   # clippy on the Windows code paths, from any host
+task lint:wasm      # clippy on pollen-core for WebAssembly: it stays portable
 ```
 
 Tools come from `mise install` (versions in `mise.toml`); `task --list`
@@ -25,6 +27,9 @@ shows the rest.
 - A command's options or results changed → update `pollen-py` in the same PR:
   the binding in `src/lib.rs`, the dataclasses in `python/pollen/_types.py`,
   the stubs in `_pollen.pyi`, and the Python guide.
+- `pollen-core` takes no dependency on git, HTTP, processes, signals or an
+  async runtime, and no `cfg` on a platform to work around one: that code
+  goes in `pollen`.
 - The library never prints; only a subcommand's `run` writes to stdout.
 - A user-facing change updates `docs/src/content/docs/` (and the environment
   variables table for a new flag) in the same PR.

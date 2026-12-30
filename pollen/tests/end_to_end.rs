@@ -4,11 +4,11 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use pollen::command::update::{Action, Report, update};
-use pollen::config::{Config, Destination, Scope};
 use pollen::source::Fetcher;
 use pollen::source::well_known::CredentialsFile;
-use pollen::state::State;
+use pollen_core::config::{Config, Destination, Scope};
+use pollen_core::state::State;
+use pollen_core::update::{Action, Report, UpdateOptions, update};
 
 fn fetcher_for(config: &Config, cache: &Path, offline: bool) -> Fetcher {
     Fetcher::new(
@@ -28,6 +28,7 @@ fn into(target: &Path) -> Scope {
         cli: Destination::Targets(vec![target.to_path_buf()]),
         root: PathBuf::new(),
         user_config: None,
+        home: None,
     }
 }
 
@@ -38,6 +39,7 @@ fn plain(root: &Path) -> Scope {
         cli: Destination::Default,
         root: root.to_path_buf(),
         user_config: None,
+        home: None,
     }
 }
 
@@ -83,7 +85,7 @@ async fn deploys_skills_from_a_git_tag_and_from_the_config_directory() {
     let target = workspace.path().join("deployed");
     let fetcher = fetcher_for(&config, cache.path(), false);
 
-    let report = update(&config, &into(&target), &fetcher, false, false, false)
+    let report = update(&config, &into(&target), &fetcher, UpdateOptions::default())
         .await
         .unwrap();
 
@@ -111,7 +113,7 @@ async fn deploys_skills_from_a_git_tag_and_from_the_config_directory() {
     assert_eq!(state.entries["from-local"].repo, "local");
 
     let offline = fetcher_for(&config, cache.path(), true);
-    let second: Report = update(&config, &into(&target), &offline, false, false, false)
+    let second: Report = update(&config, &into(&target), &offline, UpdateOptions::default())
         .await
         .unwrap();
     assert_eq!(second.count(Action::Unchanged), 2);
@@ -152,9 +154,7 @@ async fn a_migrated_config_deploys_what_its_version_one_did() {
         &v1,
         &into(&target),
         &fetcher_for(&v1, cache.path(), false),
-        false,
-        false,
-        false,
+        UpdateOptions::default(),
     )
     .await
     .unwrap();
@@ -176,9 +176,7 @@ async fn a_migrated_config_deploys_what_its_version_one_did() {
         &v2,
         &into(&target),
         &fetcher_for(&v2, cache.path(), true),
-        false,
-        false,
-        false,
+        UpdateOptions::default(),
     )
     .await
     .unwrap();
@@ -213,7 +211,7 @@ async fn a_moved_tag_reinstalls_the_skill() {
     let target = workspace.path().join("deployed");
     let fetcher = fetcher_for(&config, cache.path(), false);
 
-    update(&config, &into(&target), &fetcher, false, false, false)
+    update(&config, &into(&target), &fetcher, UpdateOptions::default())
         .await
         .unwrap();
 
@@ -225,7 +223,7 @@ async fn a_moved_tag_reinstalls_the_skill() {
     git(origin.path(), &["add", "."]);
     git(origin.path(), &["commit", "--quiet", "--message", "update"]);
 
-    let report = update(&config, &into(&target), &fetcher, false, false, false)
+    let report = update(&config, &into(&target), &fetcher, UpdateOptions::default())
         .await
         .unwrap();
 
@@ -240,10 +238,10 @@ async fn a_moved_tag_reinstalls_the_skill() {
 mod destinations {
     use std::path::{Path, PathBuf};
 
-    use pollen::command::update::{Action, Report, update};
-    use pollen::config::Config;
     use pollen::source::Fetcher;
-    use pollen::state::State;
+    use pollen_core::config::Config;
+    use pollen_core::state::State;
+    use pollen_core::update::{Action, Report, UpdateOptions, update};
 
     use super::{fetcher_for, into, plain, write_skill};
 
@@ -286,9 +284,7 @@ mod destinations {
                 config,
                 &plain(self.root.path()),
                 &self.fetcher(config),
-                false,
-                false,
-                false,
+                UpdateOptions::default(),
             )
             .await
             .unwrap()
@@ -425,9 +421,7 @@ mod destinations {
             &config,
             &into(&scratch),
             &workspace.fetcher(&config),
-            false,
-            false,
-            false,
+            UpdateOptions::default(),
         )
         .await
         .unwrap();
@@ -498,7 +492,9 @@ async fn run_validate(args: &[&str]) -> anyhow::Result<()> {
         *config_only,
         *pinned,
         pollen::command::Allow {
-            hidden_characters: *allow_hidden_characters,
+            content: pollen_core::plan::Allow {
+                hidden_characters: *allow_hidden_characters,
+            },
             unpublished_revisions: *allow_unpublished_revision,
         },
     )
@@ -908,8 +904,8 @@ mod well_known {
         let report = update::report(&options, false, false, Allow::default())
             .await
             .unwrap();
-        assert_eq!(report.count(update::Action::Added), 1);
-        let state = pollen::state::State::load(&workspace.path().join("deployed")).unwrap();
+        assert_eq!(report.count(pollen_core::update::Action::Added), 1);
+        let state = pollen_core::state::State::load(&workspace.path().join("deployed")).unwrap();
         assert_eq!(state.entries["alpha"].digest, Some(digest(&first)));
         assert_eq!(state.entries["alpha"].repo, server.uri());
 
@@ -952,7 +948,7 @@ mod well_known {
         let report = update::report(&options, false, false, Allow::default())
             .await
             .unwrap();
-        assert_eq!(report.count(update::Action::Updated), 1);
+        assert_eq!(report.count(pollen_core::update::Action::Updated), 1);
         assert_eq!(
             std::fs::read_to_string(workspace.path().join("deployed/alpha/SKILL.md")).unwrap(),
             second
@@ -1014,7 +1010,7 @@ mod well_known {
         let report = update::report(&options, false, false, Allow::default())
             .await
             .unwrap();
-        assert_eq!(report.count(update::Action::Added), 1);
+        assert_eq!(report.count(pollen_core::update::Action::Added), 1);
         assert!(workspace.path().join("deployed/alpha/SKILL.md").is_file());
         let validation = validate::check(&options, &config, false, false, Allow::default())
             .await
@@ -1069,7 +1065,7 @@ mod agents {
     use std::path::Path;
     use std::process::{Command, Output};
 
-    use pollen::state::{Kind, State};
+    use pollen_core::state::{Kind, State};
 
     use super::{commit_and_tag, write_skill};
 

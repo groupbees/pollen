@@ -5,12 +5,11 @@ use std::process::Stdio;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
+use pollen_core::config::is_commit_id;
+use pollen_core::source::Materialized;
+use pollen_core::version::{RemoteTag, Version, parse_ls_remote};
 use sha2::{Digest, Sha256};
 use tokio::process::Command;
-
-use super::Materialized;
-use crate::config::is_commit_id;
-use crate::version::{RemoteTag, Version, parse_ls_remote};
 
 /// Check `revision` of `url` out into the cache, and say where it landed.
 ///

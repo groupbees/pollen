@@ -3,13 +3,13 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Result, bail};
-use clap::builder::PossibleValue;
+use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
 use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
+use pollen_core::config::{Client, ClientChoice};
 use tracing_subscriber::EnvFilter;
 
 use crate::command::show::AgentDirectory;
-use crate::config::{Client, ClientChoice};
 use crate::{command, shutdown};
 
 /// What separates the directories of a list, as in `PATH`.
@@ -112,7 +112,7 @@ pub struct Options {
     #[arg(
         long = "client",
         env = "POLLEN_CLIENTS",
-        value_enum,
+        value_parser = client_choices(),
         value_delimiter = ',',
         conflicts_with = "targets",
         global = true
@@ -152,23 +152,20 @@ impl Default for Options {
     }
 }
 
-impl ValueEnum for ClientChoice {
-    fn value_variants<'a>() -> &'a [Self] {
-        &Self::ALL
-    }
-
-    fn to_possible_value(&self) -> Option<PossibleValue> {
-        let help = match self {
-            Self::ClaudeCode => {
+/// The values of `--client`, each with its line in the help.
+fn client_choices() -> impl TypedValueParser<Value = ClientChoice> {
+    PossibleValuesParser::new(ClientChoice::ALL.map(|choice| {
+        PossibleValue::new(choice.name()).help(match choice {
+            ClientChoice::ClaudeCode => {
                 "Claude Code, skills into `.claude/skills`, agents into `.claude/agents`"
             }
-            Self::OpenCode => {
+            ClientChoice::OpenCode => {
                 "OpenCode, skills into `.agents/skills`, agents into `.opencode/agents`"
             }
-            Self::All => "Every client",
-        };
-        Some(PossibleValue::new(self.name()).help(help))
-    }
+            ClientChoice::All => "Every client",
+        })
+    }))
+    .try_map(|name| name.parse())
 }
 
 impl Options {
@@ -177,7 +174,7 @@ impl Options {
     #[must_use]
     pub fn config_path(&self) -> PathBuf {
         if self.global {
-            crate::config::global_config_path()
+            crate::user_dirs::global_config_path()
         } else {
             self.config.clone()
         }
@@ -195,11 +192,11 @@ impl Options {
     pub fn credentials_file(&self) -> crate::source::well_known::CredentialsFile {
         match &self.credentials_file {
             Some(path) => crate::source::well_known::CredentialsFile {
-                path: crate::config::expand_home(path),
+                path: crate::user_dirs::expand_home(path),
                 required: true,
             },
             None => crate::source::well_known::CredentialsFile {
-                path: crate::config::default_credentials_path(),
+                path: crate::user_dirs::default_credentials_path(),
                 required: false,
             },
         }
@@ -208,9 +205,10 @@ impl Options {
     /// The git cache: `--cache-dir` with `~` expanded, else the default one.
     #[must_use]
     pub fn cache_dir(&self) -> PathBuf {
-        self.cache_dir
-            .as_deref()
-            .map_or_else(crate::source::default_cache_dir, crate::config::expand_home)
+        self.cache_dir.as_deref().map_or_else(
+            crate::source::default_cache_dir,
+            crate::user_dirs::expand_home,
+        )
     }
 }
 
@@ -530,7 +528,9 @@ async fn run(cli: &Cli) -> Result<()> {
             allow_unpublished_revision,
         } => {
             let allow = command::Allow {
-                hidden_characters: *allow_hidden_characters,
+                content: pollen_core::plan::Allow {
+                    hidden_characters: *allow_hidden_characters,
+                },
                 unpublished_revisions: *allow_unpublished_revision,
             };
             command::update::run(options, *dry_run, *force, allow).await
@@ -544,7 +544,9 @@ async fn run(cli: &Cli) -> Result<()> {
             allow_unpublished_revision,
         } => {
             let allow = command::Allow {
-                hidden_characters: *allow_hidden_characters,
+                content: pollen_core::plan::Allow {
+                    hidden_characters: *allow_hidden_characters,
+                },
                 unpublished_revisions: *allow_unpublished_revision,
             };
             command::validate::run(options, configs, *config_only, *pinned, allow).await
@@ -632,7 +634,10 @@ mod tests {
         let options = Cli::parse_from(["pollen", "--global", "update"]).options;
 
         assert!(options.global);
-        assert_eq!(options.config_path(), crate::config::global_config_path());
+        assert_eq!(
+            options.config_path(),
+            crate::user_dirs::global_config_path()
+        );
     }
 
     #[test]
@@ -747,10 +752,9 @@ mod tests {
     #[test]
     fn a_client_parses_from_its_config_name() {
         for choice in ClientChoice::ALL {
-            assert_eq!(
-                <ClientChoice as ValueEnum>::from_str(choice.name(), false),
-                Ok(choice)
-            );
+            let cli = Cli::parse_from(["pollen", "--client", choice.name(), "list"]);
+
+            assert_eq!(cli.options.clients, [choice]);
         }
     }
 

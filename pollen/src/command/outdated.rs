@@ -3,13 +3,13 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Result, bail};
+use pollen_core::config::{Config, IndexSelection, Repo, is_commit_id};
+use pollen_core::version::{self, RemoteTag, Version};
 
 use crate::cli::Options;
 use crate::command::Context;
-use crate::config::{Config, IndexSelection, Repo, is_commit_id};
 use crate::source::git;
 use crate::source::well_known::{CredentialsFile, WellKnown};
-use crate::version::{self, RemoteTag, Version};
 
 /// Where one source, or one skill of a `well-known` source, stands.
 #[derive(Debug, Clone)]

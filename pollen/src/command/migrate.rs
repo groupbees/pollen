@@ -2,11 +2,11 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
+use pollen_core::config::{self, Config, LATEST};
 use regex::Regex;
 
 use crate::cli::Options;
 use crate::command::yaml_lines::{entries, items, stage};
-use crate::config::{self, Config, LATEST};
 
 /// What a migration changed, or would change.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -523,8 +523,8 @@ mod tests {
             after
                 .repos
                 .iter()
-                .flat_map(crate::config::Repo::destinations)
-                .all(|destination| matches!(destination, crate::config::Destination::Targets(dirs) if dirs.len() == 2))
+                .flat_map(pollen_core::config::Repo::destinations)
+                .all(|destination| matches!(destination, pollen_core::config::Destination::Targets(dirs) if dirs.len() == 2))
         );
     }
 
