@@ -4,11 +4,11 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use pollen::command::update::{Action, Report, update};
-use pollen::config::{Config, Destination, Scope};
 use pollen::source::Fetcher;
 use pollen::source::well_known::CredentialsFile;
-use pollen::state::State;
+use pollen_core::config::{Config, Destination, Scope};
+use pollen_core::state::State;
+use pollen_core::update::{Action, Report, update};
 
 fn fetcher_for(config: &Config, cache: &Path, offline: bool) -> Fetcher {
     Fetcher::new(
@@ -28,6 +28,7 @@ fn into(target: &Path) -> Scope {
         cli: Destination::Targets(vec![target.to_path_buf()]),
         root: PathBuf::new(),
         user_config: None,
+        home: None,
     }
 }
 
@@ -38,6 +39,7 @@ fn plain(root: &Path) -> Scope {
         cli: Destination::Default,
         root: root.to_path_buf(),
         user_config: None,
+        home: None,
     }
 }
 
@@ -240,10 +242,10 @@ async fn a_moved_tag_reinstalls_the_skill() {
 mod destinations {
     use std::path::{Path, PathBuf};
 
-    use pollen::command::update::{Action, Report, update};
-    use pollen::config::Config;
     use pollen::source::Fetcher;
-    use pollen::state::State;
+    use pollen_core::config::Config;
+    use pollen_core::state::State;
+    use pollen_core::update::{Action, Report, update};
 
     use super::{fetcher_for, into, plain, write_skill};
 
@@ -908,8 +910,8 @@ mod well_known {
         let report = update::report(&options, false, false, Allow::default())
             .await
             .unwrap();
-        assert_eq!(report.count(update::Action::Added), 1);
-        let state = pollen::state::State::load(&workspace.path().join("deployed")).unwrap();
+        assert_eq!(report.count(pollen_core::update::Action::Added), 1);
+        let state = pollen_core::state::State::load(&workspace.path().join("deployed")).unwrap();
         assert_eq!(state.entries["alpha"].digest, Some(digest(&first)));
         assert_eq!(state.entries["alpha"].repo, server.uri());
 
@@ -952,7 +954,7 @@ mod well_known {
         let report = update::report(&options, false, false, Allow::default())
             .await
             .unwrap();
-        assert_eq!(report.count(update::Action::Updated), 1);
+        assert_eq!(report.count(pollen_core::update::Action::Updated), 1);
         assert_eq!(
             std::fs::read_to_string(workspace.path().join("deployed/alpha/SKILL.md")).unwrap(),
             second
@@ -1014,7 +1016,7 @@ mod well_known {
         let report = update::report(&options, false, false, Allow::default())
             .await
             .unwrap();
-        assert_eq!(report.count(update::Action::Added), 1);
+        assert_eq!(report.count(pollen_core::update::Action::Added), 1);
         assert!(workspace.path().join("deployed/alpha/SKILL.md").is_file());
         let validation = validate::check(&options, &config, false, false, Allow::default())
             .await
@@ -1069,7 +1071,7 @@ mod agents {
     use std::path::Path;
     use std::process::{Command, Output};
 
-    use pollen::state::{Kind, State};
+    use pollen_core::state::{Kind, State};
 
     use super::{commit_and_tag, write_skill};
 

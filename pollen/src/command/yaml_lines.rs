@@ -5,9 +5,8 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use anyhow::{Context as _, Result};
+use pollen_core::config::Config;
 use regex::Regex;
-
-use crate::config::Config;
 
 static ITEM_START: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(\s*)-\s").expect("valid regex"));

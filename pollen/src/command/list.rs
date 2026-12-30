@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use anyhow::Result;
+use pollen_core::state::{InstalledSkill, Kind, State};
 
 use crate::cli::Options;
 use crate::command::Context;
-use crate::state::{InstalledSkill, Kind, State};
 
 /// The skills or agents pollen manages in one directory.
 #[derive(Debug, Clone, PartialEq, Eq)]

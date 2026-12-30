@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
+use pollen_core::plan::{self, Planned, Problem};
 
 use crate::cli::Options;
-use crate::command::plan::{self, Planned, Problem};
 use crate::command::{Allow, Context};
 
 /// What checking one config file found.

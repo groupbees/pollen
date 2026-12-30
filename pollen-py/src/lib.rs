@@ -1,20 +1,23 @@
 //! The `pollen._pollen` extension module: each function runs one pollen
 //! command and hands back the dataclasses `pollen._types` defines.
 
+use std::borrow::Cow;
 use std::ffi::OsString;
 use std::future::Future;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use pollen::agent::Details;
 use pollen::cli::Options;
 use pollen::command;
 use pollen::command::autoupdate::DigestBump;
 use pollen::command::outdated::{Entry, Pending};
 use pollen::command::show::AgentDirectory;
-use pollen::config::{Client, ClientChoice};
-use pollen::state::Kind;
-use pollen::version::RemoteTag;
+use pollen_core::agent::Details;
+use pollen_core::config::{Client, ClientChoice};
+use pollen_core::plan;
+use pollen_core::state::Kind;
+use pollen_core::update::Action;
+use pollen_core::version::RemoteTag;
 use pyo3::create_exception;
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
@@ -208,12 +211,12 @@ fn details<'py>(py: Python<'py>, details: Option<&Details>) -> PyResult<Option<B
         .transpose()
 }
 
-fn action(py: Python<'_>, action: command::update::Action) -> PyResult<Bound<'_, PyAny>> {
+fn action(py: Python<'_>, action: Action) -> PyResult<Bound<'_, PyAny>> {
     let value = match action {
-        command::update::Action::Added => "added",
-        command::update::Action::Updated => "updated",
-        command::update::Action::Unchanged => "unchanged",
-        command::update::Action::Removed => "removed",
+        Action::Added => "added",
+        Action::Updated => "updated",
+        Action::Unchanged => "unchanged",
+        Action::Removed => "removed",
     };
     py.import("pollen._types")?
         .getattr("Action")?
@@ -329,7 +332,7 @@ fn validate(
         return Err(PollenError::new_err(format!(
             "{}: {}:\n{}",
             validation.path.display(),
-            command::plan::describe(&validation.problems),
+            plan::describe(&validation.problems),
             messages.join("\n"),
         )));
     }
@@ -616,7 +619,7 @@ fn show<'py>(
 /// The JSON Schema for `pollen.yaml`, as a JSON document.
 #[pyfunction]
 fn schema() -> PyResult<String> {
-    pollen::schema::rendered().map_err(pollen_error)
+    pollen_core::schema::rendered().map_err(pollen_error)
 }
 
 /// Run the `pollen` command line on `sys.argv` and return its exit status:
@@ -636,15 +639,61 @@ fn main(py: Python<'_>) -> PyResult<u8> {
     Ok(status)
 }
 
+/// Hands every record to Python under the `pollen` logger.
+///
+/// `pollen_core` is a logger of its own to `logging`: without this, a level
+/// set on `pollen` would not reach what the core logs.
+struct PollenLogger(pyo3_log::Logger);
+
+fn logger_target(target: &str) -> Cow<'_, str> {
+    match target.strip_prefix("pollen_core") {
+        Some(module) if module.is_empty() || module.starts_with("::") => {
+            Cow::Owned(format!("pollen{module}"))
+        }
+        _ => Cow::Borrowed(target),
+    }
+}
+
+impl log::Log for PollenLogger {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        let target = logger_target(metadata.target());
+        self.0.enabled(
+            &log::Metadata::builder()
+                .level(metadata.level())
+                .target(&target)
+                .build(),
+        )
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        let target = logger_target(record.target());
+        self.0.log(
+            &log::Record::builder()
+                .args(*record.args())
+                .level(record.level())
+                .target(&target)
+                .module_path(record.module_path())
+                .file(record.file())
+                .line(record.line())
+                .build(),
+        );
+    }
+
+    fn flush(&self) {
+        self.0.flush();
+    }
+}
+
 /// The extension module behind the `pollen` package.
 #[pymodule]
 #[pyo3(name = "_pollen")]
 fn pollen_module(module: &Bound<'_, PyModule>) -> PyResult<()> {
     // Levels are read from Python on every record: the default cache would
     // freeze them at import, before the application configures `logging`.
-    pyo3_log::Logger::new(module.py(), pyo3_log::Caching::Loggers)?
-        .install()
+    let logger = pyo3_log::Logger::new(module.py(), pyo3_log::Caching::Loggers)?;
+    log::set_boxed_logger(Box::new(PollenLogger(logger)))
         .map_err(|error| PyException::new_err(error.to_string()))?;
+    log::set_max_level(log::LevelFilter::Debug);
     module.add("PollenError", module.py().get_type::<PollenError>())?;
     module.add_function(wrap_pyfunction!(update, module)?)?;
     module.add_function(wrap_pyfunction!(list_installed, module)?)?;

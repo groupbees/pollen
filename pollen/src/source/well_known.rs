@@ -6,17 +6,17 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use pollen_core::config::{IndexSelection, Repo, is_digest};
+use pollen_core::skill::{self, SKILL_FILE};
+use pollen_core::source::{Fetched, Materialized};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::OnceCell;
 
 use super::archive::{self, Format};
-use super::{Fetched, Materialized};
-use crate::config::{IndexSelection, Repo, is_digest};
 use crate::credentials::Credentials;
 use crate::http::Client;
-use crate::skill::{self, SKILL_FILE};
 
 /// Where an origin serves its index.
 pub const INDEX_PATH: &str = "/.well-known/agent-skills/index.json";
@@ -436,7 +436,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::SkillPin;
+    use pollen_core::config::SkillPin;
     use std::io::Write;
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -505,7 +505,7 @@ mod tests {
         Repo::WellKnown {
             origin: origin.to_owned(),
             skills: selection(None, None),
-            destination: crate::config::Destination::Default,
+            destination: pollen_core::config::Destination::Default,
         }
     }
 

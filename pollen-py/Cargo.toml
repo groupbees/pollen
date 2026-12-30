@@ -18,7 +18,9 @@ doctest = false
 
 [dependencies]
 anyhow = "1.0.104"
+log = "0.4.34"
 pollen = { path = "../pollen" }
+pollen-core = { path = "../pollen-core" }
 pyo3 = { version = "0.30.1", features = ["abi3-py311"] }
 pyo3-log = "0.13.4"
 tokio = { version = "1.53.1", features = ["rt-multi-thread", "time"] }

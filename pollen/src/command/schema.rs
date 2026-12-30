@@ -1,6 +1,5 @@
 use anyhow::Result;
-
-use crate::schema;
+use pollen_core::schema;
 
 /// # Errors
 ///

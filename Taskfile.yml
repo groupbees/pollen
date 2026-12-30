@@ -29,6 +29,12 @@ tasks:
       - rustup target add x86_64-pc-windows-msvc
       - cargo clippy --workspace --all-targets --target x86_64-pc-windows-msvc -- -D warnings
 
+  lint:wasm:
+    desc: Run clippy on pollen-core for WebAssembly, so it stays portable
+    cmds:
+      - rustup target add wasm32-wasip1 wasm32-unknown-unknown
+      - cargo clippy --package pollen-core --locked --target wasm32-wasip1 --target wasm32-unknown-unknown -- -D warnings
+
   test:
     desc: Run the Rust, Python, documentation site and release script tests
     cmds:

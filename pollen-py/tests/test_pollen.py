@@ -293,6 +293,16 @@ def test_logs_reach_python_logging(
     assert any(record.name.startswith("pollen.") for record in caplog.records)
 
 
+def test_a_level_set_on_the_pollen_logger_reaches_every_crate(
+    workspace: Path, cache_dir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.INFO, logger="pollen"):
+        pollen.update(cache_dir=cache_dir)
+
+    installing = [record for record in caplog.records if "installing" in record.getMessage()]
+    assert {record.name for record in installing} == {"pollen.update"}
+
+
 def test_results_are_immutable(workspace: Path, cache_dir: Path) -> None:
     report = pollen.update(cache_dir=cache_dir)
 

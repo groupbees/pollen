@@ -67,15 +67,16 @@ A single test, while iterating:
 task test:rust -- --lib config::tests::rejects_a_git_repo_without_a_revision
 ```
 
-The workspace holds two crates: [pollen/](pollen/), the library and the CLI,
-and [pollen-py/](pollen-py/), the Python bindings. `cargo test` and
-`cargo build` cover `pollen` alone (`default-members`): the bindings build
+The workspace holds three crates: [pollen-core/](pollen-core/), the rules and
+the deployment, [pollen/](pollen/), the fetching and the CLI, and
+[pollen-py/](pollen-py/), the Python bindings. `cargo test` and
+`cargo build` cover the first two (`default-members`): the bindings build
 through maturin, as a Python extension.
 
-There are two layers in `pollen`, both run by the command above:
+There are two layers, both run by the command above:
 
-- **Unit tests**, inside each module in [pollen/src/](pollen/src/). The ones
-  in [pollen/src/command/update.rs](pollen/src/command/update.rs) drive the
+- **Unit tests**, inside each module. The ones
+  in [pollen-core/src/update.rs](pollen-core/src/update.rs) drive the
   orchestration through a `mockall` double of the `Materializer` trait, so
   they never touch a network. The `well-known` source and its HTTP client are
   tested against a `wiremock` server listening on `127.0.0.1`.
@@ -202,7 +203,7 @@ more:
 | `yamllint` | YAML style, per [.yamllint.yaml](.yamllint.yaml) — block style only, no leading `---` | Rewrite the YAML |
 | `zizmor` | The GitHub workflows against GitHub's schema and its security audits: untrusted input in a `run:` script, `persist-credentials`, token permissions, unpinned actions, cache poisoning. Runs offline | Fix the workflow as the audit's linked documentation describes; never silence it with `# zizmor: ignore[…]` |
 | `renovate-config-validator` | [renovate.json](renovate.json) is valid and uses no option Renovate has renamed | `npx --package renovate -- renovate-config-validator --migrate renovate.json` for a renamed option; otherwise fix the key it names |
-| `cargo-clippy` | `clippy` with `pedantic` on both crates, warnings denied | Fix the finding, or add a scoped `#[allow]` with a justification |
+| `cargo-clippy` | `clippy` with `pedantic` on every crate, warnings denied | Fix the finding, or add a scoped `#[allow]` with a justification |
 | `pyright` | Types of the Python package, its stubs and its tests | Fix the type, or the stub in [pollen-py/python/pollen/_pollen.pyi](pollen-py/python/pollen/_pollen.pyi) |
 | `license-copy` | [pollen-py/LICENSE](pollen-py/LICENSE), which the Python package ships, is identical to [LICENSE](LICENSE) | `cp LICENSE pollen-py/LICENSE` |
 | `pollen-validate` | [examples/pollen.yaml](examples/pollen.yaml) still satisfies the config rules | Fix the example, or the rule that broke it |
@@ -227,7 +228,7 @@ commit gate stays fast.
 
 | Workflow | Purpose | Reproduce locally |
 | --- | --- | --- |
-| [quality.yaml](.github/workflows/quality.yaml) | The merge gate: hooks, tests on Linux and Windows, the LiteLLM and Homebrew checks, release builds | `task lint`, `task test`, `task test:litellm`, `task test:homebrew` |
+| [quality.yaml](.github/workflows/quality.yaml) | The merge gate: hooks, tests on Linux and Windows, the LiteLLM and Homebrew checks, release builds | `task lint`, `task lint:wasm`, `task test`, `task test:litellm`, `task test:homebrew` |
 | [coverage.yaml](.github/workflows/coverage.yaml) | The Rust, Python and documentation site tests' coverage on Linux: a table per suite in the run's summary, the reports as artifacts | `task coverage` |
 | [binaries.yaml](.github/workflows/binaries.yaml) | The release archive of every target, for `quality` and `release` | `task build -- --target <target>`; for musl, on Linux of the same architecture with `musl-tools`, prefixed with `CC_x86_64_unknown_linux_musl=musl-gcc` (or `CC_aarch64_unknown_linux_musl`) |
 | [docs.yaml](.github/workflows/docs.yaml) | Every version of the documentation site, links validated, deployed to GitHub Pages from `main` | `git fetch --tags` then `task docs:build` |
@@ -241,6 +242,9 @@ informational, in a workflow of its own because every job of those two is
 required. `docs` is path-filtered on `docs/` outside `docs/adr/`, `assets/`,
 the mise and Task files and its own workflow, so it is never a required check.
 For the Windows code paths without a Windows host, `task lint:windows` runs clippy on them.
+`task lint:wasm` runs clippy on `pollen-core` for WebAssembly, where a
+dependency tied to a platform does not build: `quality` runs it so the core
+stays portable.
 
 GitHub's CodeQL code scanning, in default setup, analyses the Rust, the
 Python and the workflows on every pull request, every push to `main` and
@@ -263,7 +267,7 @@ stored anywhere.
 ## The generated JSON Schema
 
 [schema/pollen.schema.json](schema/pollen.schema.json) is generated from
-the types in [pollen/src/config/raw.rs](pollen/src/config/raw.rs) and committed, because editors and
+the types in [pollen-core/src/config/raw.rs](pollen-core/src/config/raw.rs) and committed, because editors and
 external validators point at the file rather than at the binary. Changing the
 config types means regenerating it in the same commit:
 

@@ -41,6 +41,9 @@ jobs:
       - name: run every hook
         run: task lint -- --show-diff-on-failure
 
+      - name: check that the core stays portable
+        run: task lint:wasm
+
   test:
     name: test (${{ matrix.runner }})
     strategy:

@@ -132,7 +132,7 @@ repos:
         entry: scripts/generate-schema.sh
         language: system
         pass_filenames: false
-        files: ^(pollen/src/config/.*\.rs|pollen/src/schema\.rs|schema/pollen\.schema\.json)$
+        files: ^(pollen-core/src/config/.*\.rs|pollen-core/src/schema\.rs|schema/pollen\.schema\.json)$
 
       - id: docs-biome
         name: biome check the documentation site

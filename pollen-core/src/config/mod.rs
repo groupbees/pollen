@@ -9,7 +9,7 @@
 pub mod raw;
 
 use std::collections::BTreeSet;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -120,6 +120,18 @@ pub struct Scope {
     /// its user agents; `None` in a project, where every agent directory
     /// sits in `root`.
     pub user_config: Option<PathBuf>,
+    /// The home directory a leading `~` in `targets` stands for; without
+    /// one, the `~` is left as written.
+    pub home: Option<PathBuf>,
+}
+
+/// Where the user's files are, as the host finds them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UserDirs {
+    /// The home directory.
+    pub home: Option<PathBuf>,
+    /// The value of `$XDG_CONFIG_HOME`.
+    pub xdg_config_home: Option<OsString>,
 }
 
 /// A parsed and validated `pollen.yaml`.
@@ -281,9 +293,10 @@ impl Config {
             }
             (Destination::Default, Destination::Clients(clients)) => scope.client_dirs(clients),
             (Destination::Targets(targets), _)
-            | (Destination::Default, Destination::Targets(targets)) => {
-                targets.iter().map(|target| expand_home(target)).collect()
-            }
+            | (Destination::Default, Destination::Targets(targets)) => targets
+                .iter()
+                .map(|target| expand_home(target, scope.home.as_deref()))
+                .collect(),
         };
         dedup(chosen)
     }
@@ -316,7 +329,7 @@ impl Config {
             (Destination::Default, Destination::Targets(targets)) => targets
                 .iter()
                 .map(|target| AgentDir {
-                    dir: expand_home(target),
+                    dir: expand_home(target, scope.home.as_deref()),
                     client: None,
                 })
                 .collect(),
@@ -373,9 +386,9 @@ impl Config {
 impl Scope {
     /// A run with `targets` from `--target`, else `clients` from
     /// `--client`, else neither, over the working directory or, when
-    /// `global`, the home directory.
+    /// `global`, the home directory of `user`.
     #[must_use]
-    pub fn new(targets: &[PathBuf], clients: &[Client], global: bool) -> Self {
+    pub fn new(targets: &[PathBuf], clients: &[Client], global: bool, user: &UserDirs) -> Self {
         let cli = if !targets.is_empty() {
             Destination::Targets(targets.to_vec())
         } else if !clients.is_empty() {
@@ -383,18 +396,18 @@ impl Scope {
         } else {
             Destination::Default
         };
-        let home = dirs::home_dir();
         let root = if global {
-            home.clone().unwrap_or_else(|| PathBuf::from("~"))
+            user.home.clone().unwrap_or_else(|| PathBuf::from("~"))
         } else {
             PathBuf::new()
         };
         let user_config =
-            global.then(|| user_config_home(std::env::var_os("XDG_CONFIG_HOME"), home.as_deref()));
+            global.then(|| user_config_home(user.xdg_config_home.as_deref(), user.home.as_deref()));
         Self {
             cli,
             root,
             user_config,
+            home: user.home.clone(),
         }
     }
 
@@ -427,7 +440,7 @@ impl Scope {
 
 /// Where a client following the XDG layout reads its user configuration, on
 /// every platform: a non-empty `$XDG_CONFIG_HOME`, else `~/.config`.
-fn user_config_home(xdg: Option<OsString>, home: Option<&Path>) -> PathBuf {
+fn user_config_home(xdg: Option<&OsStr>, home: Option<&Path>) -> PathBuf {
     match xdg.filter(|xdg| !xdg.is_empty()) {
         Some(xdg) => PathBuf::from(xdg),
         None => home.map_or_else(|| PathBuf::from("~/.config"), |home| home.join(".config")),
@@ -794,7 +807,7 @@ impl IndexSelection {
 /// `https` URL with nothing after the authority but an optional `/`.
 #[must_use]
 pub fn normalize_origin(text: &str) -> Option<String> {
-    let url = reqwest::Url::parse(text).ok()?;
+    let url = url::Url::parse(text).ok()?;
     let bare = matches!(url.scheme(), "http" | "https")
         && url.has_host()
         && url.username().is_empty()
@@ -859,59 +872,13 @@ pub fn is_commit_id(revision: &str) -> bool {
     matches!(revision.len(), 40 | 64) && revision.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-/// The user-level config `--global` reads: `pollen/pollen.yaml` in the
-/// user's configuration directory.
+/// Replace a leading `~` with `home`, when there is one.
 #[must_use]
-pub fn global_config_path() -> PathBuf {
-    user_config_dir(
-        std::env::var_os("XDG_CONFIG_HOME"),
-        dirs::home_dir(),
-        dirs::config_dir(),
-    )
-    .join("pollen")
-    .join("pollen.yaml")
-}
-
-/// The user's configuration directory: an absolute `$XDG_CONFIG_HOME` wins
-/// everywhere (a relative one is ignored, as the XDG spec says), then the
-/// platform's own directory on Windows (`%APPDATA%`), else `~/.config` — on
-/// macOS too, where CLI tools follow XDG rather than `~/Library`.
-fn user_config_dir(
-    xdg: Option<OsString>,
-    home: Option<PathBuf>,
-    platform: Option<PathBuf>,
-) -> PathBuf {
-    if let Some(xdg) = xdg.map(PathBuf::from).filter(|dir| dir.is_absolute()) {
-        return xdg;
+pub fn expand_home(path: &Path, home: Option<&Path>) -> PathBuf {
+    match (path.strip_prefix("~"), home) {
+        (Ok(rest), Some(home)) => home.join(rest),
+        _ => path.to_path_buf(),
     }
-    let fallback = if cfg!(windows) {
-        platform
-    } else {
-        home.map(|home| home.join(".config"))
-    };
-    fallback.unwrap_or_else(|| PathBuf::from("."))
-}
-
-/// Replace a leading `~` with the user's home directory.
-#[must_use]
-pub fn expand_home(path: &Path) -> PathBuf {
-    let Ok(rest) = path.strip_prefix("~") else {
-        return path.to_path_buf();
-    };
-    dirs::home_dir().map_or_else(|| path.to_path_buf(), |home| home.join(rest))
-}
-
-/// The user-level credentials file: `pollen/credentials.yaml` in the user's
-/// configuration directory, beside the `--global` config.
-#[must_use]
-pub fn default_credentials_path() -> PathBuf {
-    user_config_dir(
-        std::env::var_os("XDG_CONFIG_HOME"),
-        dirs::home_dir(),
-        dirs::config_dir(),
-    )
-    .join("pollen")
-    .join("credentials.yaml")
 }
 
 #[cfg(test)]
@@ -1043,8 +1010,19 @@ mod tests {
     }
 
     /// A run with no `--target` and no `--client`, in the working directory.
+    fn home() -> PathBuf {
+        PathBuf::from("/home/me")
+    }
+
+    fn user() -> UserDirs {
+        UserDirs {
+            home: Some(home()),
+            xdg_config_home: None,
+        }
+    }
+
     fn plain() -> Scope {
-        Scope::new(&[], &[], false)
+        Scope::new(&[], &[], false, &user())
     }
 
     fn strings(dirs: &[PathBuf]) -> Vec<String> {
@@ -1071,7 +1049,12 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            config.all_directories(&Scope::new(&[PathBuf::from("/tmp/override")], &[], false)),
+            config.all_directories(&Scope::new(
+                &[PathBuf::from("/tmp/override")],
+                &[],
+                false,
+                &user()
+            )),
             [PathBuf::from("/tmp/override")]
         );
         assert_eq!(
@@ -1083,59 +1066,12 @@ mod tests {
     #[test]
     fn global_targets_default_to_the_home_directory() {
         let config = parse("repos:\n  - repo: local\n    paths:\n      - path: .\n").unwrap();
-        let home = dirs::home_dir().unwrap();
+        let home = home();
 
         assert_eq!(
-            config.all_directories(&Scope::new(&[], &[], true)),
+            config.all_directories(&Scope::new(&[], &[], true, &user())),
             [home.join(".claude/skills"), home.join(".agents/skills")]
         );
-    }
-
-    #[test]
-    fn an_absolute_xdg_config_home_wins() {
-        let xdg = std::env::temp_dir().join("xdg");
-
-        assert_eq!(
-            user_config_dir(
-                Some(xdg.clone().into_os_string()),
-                Some(PathBuf::from("/home/me")),
-                None
-            ),
-            xdg
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_relative_xdg_config_home_is_ignored_for_dot_config() {
-        assert_eq!(
-            user_config_dir(
-                Some(OsString::from("relative")),
-                Some(PathBuf::from("/home/me")),
-                Some(PathBuf::from("/home/me/Library/Application Support"))
-            ),
-            PathBuf::from("/home/me/.config")
-        );
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn falls_back_to_appdata_on_windows() {
-        let appdata = PathBuf::from(r"C:\Users\me\AppData\Roaming");
-
-        assert_eq!(
-            user_config_dir(
-                None,
-                Some(PathBuf::from(r"C:\Users\me")),
-                Some(appdata.clone())
-            ),
-            appdata
-        );
-    }
-
-    #[test]
-    fn the_global_config_is_pollen_yaml_in_a_pollen_directory() {
-        assert!(global_config_path().ends_with("pollen/pollen.yaml"));
     }
 
     #[test]
@@ -1299,7 +1235,7 @@ mod tests {
         let repeated = vec![PathBuf::from("skills"), PathBuf::from("skills")];
 
         assert_eq!(
-            config.all_directories(&Scope::new(&repeated, &[], false)),
+            config.all_directories(&Scope::new(&repeated, &[], false, &user())),
             [PathBuf::from("skills")]
         );
     }
@@ -1327,13 +1263,13 @@ mod tests {
 
     #[test]
     fn expands_a_leading_tilde() {
-        let home = dirs::home_dir().unwrap();
+        let home = home();
         assert_eq!(
-            expand_home(Path::new("~/.claude/skills")),
+            expand_home(Path::new("~/.claude/skills"), Some(&home)),
             home.join(".claude/skills")
         );
         assert_eq!(
-            expand_home(Path::new("relative/path")),
+            expand_home(Path::new("relative/path"), Some(&home)),
             PathBuf::from("relative/path")
         );
     }
@@ -1341,9 +1277,9 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn expands_a_leading_tilde_with_a_backslash() {
-        let home = dirs::home_dir().unwrap();
+        let home = home();
         assert_eq!(
-            expand_home(Path::new(r"~\.claude\skills")),
+            expand_home(Path::new(r"~\.claude\skills"), Some(&home)),
             home.join(".claude").join("skills")
         );
     }
@@ -1352,7 +1288,7 @@ mod tests {
     #[test]
     fn leaves_a_tilde_backslash_alone_where_backslash_is_a_file_name_character() {
         assert_eq!(
-            expand_home(Path::new(r"~\skills")),
+            expand_home(Path::new(r"~\skills"), Some(&home())),
             PathBuf::from(r"~\skills")
         );
     }
@@ -1579,10 +1515,10 @@ mod tests {
     #[test]
     fn global_clients_select_the_home_skill_directories() {
         let config = parse_v2("clients: claude-code\n").unwrap();
-        let home = dirs::home_dir().unwrap();
+        let home = home();
 
         assert_eq!(
-            config.all_directories(&Scope::new(&[], &[], true)),
+            config.all_directories(&Scope::new(&[], &[], true, &user())),
             [home.join(".claude/skills")]
         );
     }
@@ -1610,7 +1546,7 @@ mod tests {
     fn an_entry_takes_its_own_targets_then_its_own_clients_then_the_top_level_clients() {
         let targets = two_entries("        targets: [out, ~/shared, out]\n");
         let clients = two_entries("        clients: [claude-code, opencode]\n");
-        let home = dirs::home_dir().unwrap();
+        let home = home();
 
         assert_eq!(
             per_entry(&targets, &plain()),
@@ -1639,6 +1575,7 @@ mod tests {
             &[PathBuf::from("/tmp/override")],
             &[Client::OpenCode],
             false,
+            &user(),
         );
 
         assert_eq!(
@@ -1659,7 +1596,7 @@ mod tests {
             ("", vec![".agents/skills"]),
         ] {
             let config = two_entries(own);
-            let scope = Scope::new(&[], &[Client::OpenCode], false);
+            let scope = Scope::new(&[], &[Client::OpenCode], false, &user());
 
             assert_eq!(
                 per_entry(&config, &scope),
@@ -1675,7 +1612,7 @@ mod tests {
         let config = parse(&format!("version: 2\nclients: opencode\n{V2_LOCAL}")).unwrap();
 
         assert_eq!(
-            config.all_directories(&Scope::new(&[], &[Client::ClaudeCode], false)),
+            config.all_directories(&Scope::new(&[], &[Client::ClaudeCode], false, &user())),
             Vec::<PathBuf>::new()
         );
     }
@@ -1905,7 +1842,7 @@ mod tests {
         let [default, claude, shared] = config.repos[0].agents() else {
             panic!("three agents items");
         };
-        let home = dirs::home_dir().unwrap();
+        let home = home();
 
         assert_eq!(
             agent_dirs(&config.agent_directories(&default.destination, &plain())),
@@ -1952,8 +1889,8 @@ mod tests {
             panic!("three agents items");
         };
 
-        let target = Scope::new(&[PathBuf::from("out")], &[], false);
-        let client = Scope::new(&[], &[Client::OpenCode], false);
+        let target = Scope::new(&[PathBuf::from("out")], &[], false, &user());
+        let client = Scope::new(&[], &[Client::OpenCode], false, &user());
 
         assert_eq!(config.agent_directories(&shared.destination, &target), []);
         assert_eq!(config.all_agent_directories(&target), Vec::<PathBuf>::new());
@@ -1973,11 +1910,13 @@ mod tests {
             cli: Destination::Default,
             root: root.clone(),
             user_config: Some(config.clone()),
+            home: None,
         };
         let project = Scope {
             cli: Destination::Default,
             root: root.clone(),
             user_config: None,
+            home: None,
         };
 
         assert_eq!(
@@ -1999,11 +1938,8 @@ mod tests {
         let home = PathBuf::from("/home/me");
         let xdg = std::env::temp_dir().join("xdg");
 
-        assert_eq!(
-            user_config_home(Some(xdg.clone().into_os_string()), Some(&home)),
-            xdg
-        );
-        for unset in [None, Some(OsString::new())] {
+        assert_eq!(user_config_home(Some(xdg.as_os_str()), Some(&home)), xdg);
+        for unset in [None, Some(OsStr::new(""))] {
             assert_eq!(user_config_home(unset, Some(&home)), home.join(".config"));
         }
     }

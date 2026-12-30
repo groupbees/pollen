@@ -37,6 +37,8 @@ cache-keys = [
   { file = "Cargo.toml" },
   { file = "src/**/*.rs" },
   { file = "../Cargo.lock" },
+  { file = "../pollen-core/Cargo.toml" },
+  { file = "../pollen-core/src/**/*.rs" },
   { file = "../pollen/Cargo.toml" },
   { file = "../pollen/src/**/*.rs" },
 ]

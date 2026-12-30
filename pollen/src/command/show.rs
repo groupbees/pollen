@@ -2,14 +2,15 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
+use pollen_core::agent::{self, Details};
+use pollen_core::config::{AgentSelection, Client, Destination, PathSpec};
+use pollen_core::source::relative_slug;
+use pollen_core::version::{self, RemoteTag};
+use pollen_core::{discovery, skill};
 use serde::Serialize;
 
-use crate::agent::{self, Details};
 use crate::cli::{Format, Options};
-use crate::config::{AgentSelection, Client, Destination, PathSpec};
-use crate::source::{git, relative_slug};
-use crate::version::{self, RemoteTag};
-use crate::{discovery, skill};
+use crate::source::git;
 
 /// Descriptions longer than this are cut in the text listing.
 const DESCRIPTION_WIDTH: usize = 90;
