@@ -98,9 +98,10 @@ its link points to.
 - **[well_known](pollen-core/src/well_known.rs)** — what makes a `well-known`
   source trustworthy, whoever downloads it: it reads the index, selects skills
   by name or pinned digest, and turns the bytes of an artifact into a skill
-  directory. Checking the digest and unpacking, through
+  directory. Checking the size and the digest, then unpacking through
   [archive](pollen-core/src/archive.rs), are one operation, so a host cannot
-  unpack what it has not checked.
+  unpack what it has not checked. The host still bounds its downloads: the
+  core only sees bytes already in memory.
 - **[http](pollen/src/http.rs)** — the HTTP client of `well-known` sources. It
   follows redirects itself, so the decision to attach a token is taken again
   on every hop, and it bounds every body it reads. A connect timeout and a

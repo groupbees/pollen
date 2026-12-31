@@ -30,6 +30,10 @@ shows the rest.
 - `pollen-core` takes no dependency on git, HTTP, processes, signals or an
   async runtime, and no `cfg` on a platform to work around one: that code
   goes in `pollen`.
+- In `pollen-core`, an item is `pub(crate)` unless another crate uses it:
+  every public item is a contract with its callers.
+- A check that a run can relax goes in `plan::Allow`, a new run setting in
+  `update::UpdateOptions`: no new positional `bool` on a core function.
 - The library never prints; only a subcommand's `run` writes to stdout.
 - A user-facing change updates `docs/src/content/docs/` (and the environment
   variables table for a new flag) in the same PR.
