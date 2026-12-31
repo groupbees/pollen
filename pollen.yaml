@@ -1,11 +1,51 @@
 # yaml-language-server: $schema=./schema/pollen.schema.json
 #
-# Skills for agents working on pollen. Run `pollen update` to deploy them
-# into .claude/skills and .agents/skills (both gitignored).
+# Skills for agents working on pollen. `task skills` deploys them into
+# .claude/skills and .agents/skills (both gitignored).
+version: 2
+clients: all
 repos:
   - repo: https://github.com/leroyguillaume/skills
-    revision: 2ec9b6ee210a2d34f239e4a60797a30fa699d02a  # main, 2026-11-24 (no release tag yet)
-    paths:
+    revision: 23daf840b06e674988f466f091ccb11089ab76d5  # main
+    skills:
+      - path: adr-conventions
+      - path: architecture-conventions
+      - path: ci-conventions
+      - path: commit-conventions
+      - path: config-conventions
+      - path: contributing-conventions
+      - path: cryptography-conventions
+      - path: dependency-update-conventions
+      - path: diagram-conventions
+      - path: docker-conventions
+      - path: documentation-conventions
+      - path: frontend-conventions
+      - path: functional-conventions
+      - path: github-actions-conventions
+      - path: github-issue-conventions
+      - path: github-pr-conventions
+      - path: github-repo-settings
+      - path: logging-conventions
+      - path: mise-conventions
+      - path: openssf-conventions
+      - path: pollen-conventions
+      - path: pr-conventions
+      - path: pre-commit-conventions
+      - path: project-metadata-conventions
+      - path: python-conventions
+      - path: readme-conventions
+      - path: release-script-conventions
+      - path: release-supply-chain-conventions
+      - path: renovate-setup-conventions
       - path: rust-build-conventions
       - path: rust-conventions
-      - path: rust-http-conventions
+      - path: scorecard-conventions
+      - path: security-policy-conventions
+      - path: starlight-conventions
+      - path: task-conventions
+      - path: test-conventions
+      - path: ui-copy-conventions
+      - path: yaml-conventions
+  - repo: local
+    skills:
+      - path: skills

@@ -29,11 +29,25 @@
   "pre-commit": {
     "enabled": true
   },
+  "customManagers": [
+    {
+      "description": "Skill sources in pollen.yaml, e.g. `repo: https://github.com/<owner>/<repo>` followed by `revision: <sha>  # main`",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)pollen\\.ya?ml$/"],
+      "matchStrings": ["repo: (?<depName>https://\\S+)\\s+revision: (?<currentDigest>[0-9a-f]{40})\\s+#\\s+(?<currentValue>\\S+)"],
+      "datasourceTemplate": "git-refs"
+    }
+  ],
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
     "labels": ["dependencies", "security"]
   },
   "packageRules": [
+    {
+      "description": "A git branch has no release timestamp, so with a minimum age the skills' commit in pollen.yaml stays pending forever",
+      "matchDatasources": ["git-refs"],
+      "minimumReleaseAge": null
+    },
     {
       "description": "Minor and patch bumps of the Rust crates land as one PR; each major gets its own",
       "matchManagers": ["cargo"],
