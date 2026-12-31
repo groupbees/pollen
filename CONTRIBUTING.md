@@ -15,7 +15,8 @@ describes, never in a public issue or pull request.
 [mise](https://mise.jdx.dev) installs every tool at the version
 [mise.toml](mise.toml) pins: the Rust toolchain with `rustfmt` and `clippy`,
 Python, uv, Node.js for the documentation site, Task, pre-commit, Trivy,
-`cargo-llvm-cov` for the coverage, and `cargo-edit` for cutting a release.
+`cargo-llvm-cov` for the coverage, `cargo-edit` for cutting a release, and a
+released pollen for the agent skills.
 [mise.lock](mise.lock) holds their checksums.
 
 Install mise and hook it into your shell, as its
@@ -27,7 +28,8 @@ curl https://mise.run | sh
 ```
 
 Then, from a fresh clone, trust the repository's config, install the tools,
-and install the documentation site's dependencies and the git hooks:
+and set the repository up: the agent skills, the documentation site's
+dependencies and the git hooks:
 
 ```sh
 mise trust
@@ -45,6 +47,26 @@ A green `task test` means the setup is good; `task --list` shows the other
 tasks, defined in [Taskfile.yml](Taskfile.yml). See the
 [documentation](https://groupbees.github.io/pollen/) for running the tool
 itself.
+
+### Agent skills
+
+[pollen.yaml](pollen.yaml) declares the skills that agents working on this
+repository follow, pinned to a commit. `task setup` deploys them into
+`.claude/skills/` and `.agents/skills/`, both ignored by git. After a change to
+`pollen.yaml` or to [skills/](skills/), deploy them again:
+
+```sh
+task skills
+```
+
+Add a skill in `pollen.yaml`, never in `.claude/skills/`. The one in
+[skills/pollen/](skills/pollen/), which teaches agents to use pollen, is
+deployed here too. The task runs the release pinned in `mise.toml`, not the
+working tree, so a setup compiles nothing and does not depend on the change in
+progress: `pollen.yaml` only uses what that release supports.
+
+Renovate moves the commit along the source's `main`. Read the source's diff
+between the two commits before merging: it is text every agent session follows.
 
 ## Running the tests
 
@@ -206,7 +228,7 @@ more:
 | `cargo-clippy` | `clippy` with `pedantic` on every crate, warnings denied | Fix the finding, or add a scoped `#[allow]` with a justification |
 | `pyright` | Types of the Python package, its stubs and its tests | Fix the type, or the stub in [pollen-py/python/pollen/_pollen.pyi](pollen-py/python/pollen/_pollen.pyi) |
 | `license-copy` | [pollen-py/LICENSE](pollen-py/LICENSE), which the Python package ships, is identical to [LICENSE](LICENSE) | `cp LICENSE pollen-py/LICENSE` |
-| `pollen-validate` | [examples/pollen.yaml](examples/pollen.yaml) still satisfies the config rules | Fix the example, or the rule that broke it |
+| `pollen-validate` | [pollen.yaml](pollen.yaml) and [examples/pollen.yaml](examples/pollen.yaml) still satisfy the config rules | Fix the file, or the rule that broke it |
 | `pollen-schema` | [schema/pollen.schema.json](schema/pollen.schema.json) matches the config types | Re-run; the hook rewrites the file |
 | `docs-biome` | Biome lint and format of the site, per [docs/biome.jsonc](docs/biome.jsonc) | `npm --prefix docs run format` |
 | `no-co-authors` | The commit message carries no `Co-Authored-By:` trailer and no `Generated with` line; runs at `commit-msg`, so `--all-files` and CI skip it | Rewrite the message |
