@@ -31,11 +31,16 @@ pub enum SkillError {
         path: PathBuf,
         source: validator::ValidationErrors,
     },
-    #[error("{path}: frontmatter name `{name}` does not match the directory name")]
+    #[error("{path}: frontmatter name `{name}` does not match the {home} name `{expected}`")]
     NameMismatch {
         path: PathBuf,
         /// The name the frontmatter claims.
         name: String,
+        /// The name it must have.
+        expected: String,
+        /// Whose name that is: `directory`, or `repository` for a skill at
+        /// the root of one.
+        home: &'static str,
     },
     #[error("{path}: {file} holds {count} invisible character(s), the first at {first}")]
     HiddenCharacters {
@@ -89,6 +94,36 @@ pub struct Frontmatter {
 /// text files holds an invisible character and `allow_hidden_characters` is
 /// not set.
 pub fn load(dir: &Path, allow_hidden_characters: bool) -> Result<Frontmatter, SkillError> {
+    let name = dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    read(dir, name, "directory", allow_hidden_characters)
+}
+
+/// Read and validate the skill at the root of the git repository named
+/// `repository`, as [`load`] does.
+///
+/// Its directory is the repository, so its `name` must be the repository's:
+/// the directory `git clone` creates, rather than the one pollen cached it in.
+///
+/// # Errors
+///
+/// As [`load`], when its `name` is not `repository`.
+pub fn load_repository_root(
+    dir: &Path,
+    repository: &str,
+    allow_hidden_characters: bool,
+) -> Result<Frontmatter, SkillError> {
+    read(dir, repository, "repository", allow_hidden_characters)
+}
+
+fn read(
+    dir: &Path,
+    expected: &str,
+    home: &'static str,
+    allow_hidden_characters: bool,
+) -> Result<Frontmatter, SkillError> {
     let manifest = dir.join(SKILL_FILE);
     if !manifest.is_file() {
         return Err(SkillError::NotASkill {
@@ -116,11 +151,12 @@ pub fn load(dir: &Path, allow_hidden_characters: bool) -> Result<Frontmatter, Sk
             source,
         })?;
 
-    let dir_name = dir.file_name().and_then(|name| name.to_str());
-    if dir_name != Some(frontmatter.name.as_str()) {
+    if frontmatter.name != expected {
         return Err(SkillError::NameMismatch {
             path: dir.to_path_buf(),
             name: frontmatter.name,
+            expected: expected.to_owned(),
+            home,
         });
     }
 
@@ -291,10 +327,35 @@ mod tests {
             "---\nname: ship\ndescription: Ship it.\n---\n",
         );
 
-        assert!(matches!(
-            load(&dir, false),
-            Err(SkillError::NameMismatch { .. })
-        ));
+        let error = load(&dir, false).unwrap_err().to_string();
+        assert!(
+            error.ends_with("frontmatter name `ship` does not match the directory name `deploy`"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn names_a_skill_at_the_root_of_a_repository_after_the_repository() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = write_skill(
+            root.path(),
+            "ub-mode-6c5b8301d4ba2ec2",
+            "---\nname: ub-mode\ndescription: Make it work.\n---\n",
+        );
+
+        assert_eq!(
+            load_repository_root(&dir, "ub-mode", false).unwrap().name,
+            "ub-mode"
+        );
+        let error = load_repository_root(&dir, "ub-mode-skill", false)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.ends_with(
+                "frontmatter name `ub-mode` does not match the repository name `ub-mode-skill`"
+            ),
+            "{error}"
+        );
     }
 
     #[test]

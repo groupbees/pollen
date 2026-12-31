@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Result, bail};
 use pollen_core::agent::{self, Details};
 use pollen_core::config::{AgentSelection, Client, Destination, PathSpec};
-use pollen_core::source::relative_slug;
+use pollen_core::source::{relative_slug, repository_name};
 use pollen_core::version::{self, RemoteTag};
 use pollen_core::{discovery, skill};
 use serde::Serialize;
@@ -149,8 +149,15 @@ pub async fn inspect(
     let skills = discovery::discover(&root, &spec)?
         .into_iter()
         .map(|dir| {
-            let path = relative_slug(&root, &dir);
-            match skill::load(&dir, false) {
+            // The root of the source is `.`, the path `skills:` takes for it.
+            let path = Some(relative_slug(&root, &dir))
+                .filter(|path| !path.is_empty())
+                .unwrap_or_else(|| ".".to_owned());
+            let loaded = match repository_name(repo).filter(|_| dir == root) {
+                Some(repository) => skill::load_repository_root(&dir, repository, false),
+                None => skill::load(&dir, false),
+            };
+            match loaded {
                 Ok(frontmatter) => Entry {
                     path,
                     name: Some(frontmatter.name),
@@ -408,6 +415,36 @@ mod tests {
         commit(origin.path(), "second");
         git(origin.path(), &["tag", "v1.1.0"]);
         origin
+    }
+
+    #[tokio::test]
+    async fn names_a_skill_at_the_root_of_the_repository_after_the_repository() {
+        let parent = tempfile::tempdir().unwrap();
+        let origin = parent.path().join("ub-mode");
+        std::fs::create_dir(&origin).unwrap();
+        git(&origin, &["init", "--quiet", "-b", "main"]);
+        write(
+            &origin,
+            "SKILL.md",
+            "---\nname: ub-mode\ndescription: Make it work, then right.\n---\n",
+        );
+        commit(&origin, "first");
+        let cache = tempfile::tempdir().unwrap();
+
+        let listing = inspect(
+            &origin.display().to_string(),
+            Some("main"),
+            None,
+            &[],
+            cache.path(),
+            false,
+        )
+        .await
+        .unwrap();
+        assert_eq!(listing.skills.len(), 1);
+        assert_eq!(listing.skills[0].path, ".");
+        assert_eq!(listing.skills[0].name.as_deref(), Some("ub-mode"));
+        assert_eq!(listing.skills[0].error, None);
     }
 
     fn url(origin: &tempfile::TempDir) -> String {

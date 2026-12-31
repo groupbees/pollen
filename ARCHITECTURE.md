@@ -456,7 +456,9 @@ digest. A second file would only repeat the config, and could disagree with it.
   None is derived from another, and none is a link into another.
 - A skill's frontmatter `name` equals its directory name, and that name is
   what it deploys under. The specification requires the first; `pollen`
-  enforces it rather than renaming around it.
+  enforces it rather than renaming around it. A skill at the root of a git
+  source takes the repository's name, the directory `git clone` creates,
+  never that of pollen's cache.
 - An agent deployed for a client follows that client's rules; for Claude
   Code, its frontmatter `name` equals its file name, which is what it deploys
   under, so two files cannot claim one agent. An agent sent to `targets`
