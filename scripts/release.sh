@@ -12,21 +12,29 @@ DEFAULT_BRANCH="main"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/release.sh [--dry-run] <version>
+Usage: scripts/release.sh app (<version> | --major | --minor | --patch) [--dry-run]
 
 Bump the version in Cargo.toml and Cargo.lock, commit, tag `v<version>`, and
 ask before pushing. Pushing the tag is what publishes the release.
 
 Arguments:
-  <version>    the new version, in semver form (e.g. 0.2.0)
+  app          what to release: the CLI, the crates and the Python package,
+               which share one version
+  <version>    the new version, in semver form (e.g. 1.4.0 or 1.4.0-rc1)
 
 Options:
+  --major      release the next major version (1.3.2 -> 2.0.0)
+  --minor      release the next minor version (1.3.2 -> 1.4.0)
+  --patch      release the next patch version (1.3.2 -> 1.3.3)
   --dry-run    report what would change, then stop
   -h, --help   show this help
 
+A prerelease is only cut, and only followed, with an explicit version.
+
 Examples:
-  scripts/release.sh --dry-run 0.2.0
-  scripts/release.sh 0.2.0
+  scripts/release.sh app --patch --dry-run
+  scripts/release.sh app --patch
+  scripts/release.sh app 1.4.0-rc1
 EOF
 }
 
@@ -35,8 +43,25 @@ die() {
   exit 1
 }
 
+usage_error() {
+  usage >&2
+  echo >&2
+  die "$@"
+}
+
+case "${1:-}" in
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  app) shift ;;
+  chart) usage_error "this repository has no chart; the only artefact is \`app\`" ;;
+  "") usage_error "an artefact is required: \`app\`" ;;
+  *) usage_error "the first argument must be the artefact, \`app\`, not \`$1\`" ;;
+esac
+
 dry_run=false
-version=""
+target=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -45,28 +70,41 @@ while [ $# -gt 0 ]; do
       usage
       exit 0
       ;;
-    -*) die "unknown option $1 (see --help)" ;;
-    *)
-      [ -z "$version" ] || die "only one version may be given"
-      version="$1"
+    --major | --minor | --patch | [!-]*)
+      [ -z "$target" ] ||
+        usage_error "give exactly one version or bump flag, not both ${target} and $1"
+      target="$1"
       ;;
+    *) usage_error "unknown option \`$1\`" ;;
   esac
   shift
 done
 
-[ -n "$version" ] || {
-  usage >&2
-  die "a version is required"
-}
-
-echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' ||
-  die "\`$version\` is not a semver version"
+[ -n "$target" ] ||
+  usage_error "a version, or one of --major, --minor and --patch, is required"
+[[ "$target" =~ ^(--.*|[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]] ||
+  usage_error "\`${target}\` is not a semver version"
 
 command -v cargo >/dev/null || die "cargo is not on PATH"
 cargo set-version --help >/dev/null 2>&1 ||
-  die "cargo-set-version is missing; install it with \`cargo install cargo-edit\`"
+  die "cargo-set-version is missing; run \`mise install\`"
 
 current="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
+
+case "$target" in
+  --*)
+    [[ "$current" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] ||
+      die "cannot apply ${target} to the prerelease ${current}; give an explicit version"
+    major="${BASH_REMATCH[1]}" minor="${BASH_REMATCH[2]}" patch="${BASH_REMATCH[3]}"
+    case "$target" in
+      --major) version="$((major + 1)).0.0" ;;
+      --minor) version="${major}.$((minor + 1)).0" ;;
+      --patch) version="${major}.${minor}.$((patch + 1))" ;;
+    esac
+    ;;
+  *) version="$target" ;;
+esac
+
 tag="v${version}"
 branch="$(git rev-parse --abbrev-ref HEAD)"
 
@@ -93,6 +131,7 @@ esac
 
 if [ "$dry_run" = true ]; then
   cat <<EOF
+release: app
 version: ${current} -> ${version}
 commit:  release ${version}
 tag:     ${tag}

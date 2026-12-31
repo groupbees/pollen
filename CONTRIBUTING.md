@@ -117,15 +117,6 @@ the version picker, the link rewriting and the edit link:
 task test:docs
 ```
 
-[scripts/release.sh](scripts/release.sh) is checked against a throwaway
-repository and a local bare origin: it refuses a tag that exists locally or on
-origin, and refuses to go on when origin's tags cannot be listed. It only ever
-runs the script with `--dry-run`, and needs Python 3.11 or later:
-
-```sh
-task test:release
-```
-
 pollen is also checked against a real gateway: a LiteLLM proxy and its
 Postgres, from [tests/litellm/docker-compose.yaml](tests/litellm/docker-compose.yaml).
 The script uploads the skills under
@@ -361,12 +352,21 @@ The `release` workflow re-derives the version from the tag and refuses to
 publish when the two disagree, so a hand-made tag fails loudly instead of
 shipping a mislabelled binary.
 
+The first argument is what to release, always `app` here. Then comes either a
+bump of the committed version, `--major`, `--minor` or `--patch`, or an
+explicit version, which a prerelease and the release after it require. A dry
+run prints the version, the commit and the tag, and changes nothing:
+
 ```sh
-task release -- --dry-run 0.2.0
+task release -- app --patch --dry-run
 ```
 
 ```sh
-task release -- 0.2.0
+task release -- app --patch
+```
+
+```sh
+task release -- app 1.4.0-rc1
 ```
 
 The release notes are the GitHub release's, generated from the labels of the

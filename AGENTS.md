@@ -39,7 +39,8 @@ shows the rest.
   variables table for a new flag) in the same PR.
 - Platform-specific code is gated `#[cfg(unix)]` / `#[cfg(windows)]`; CI runs
   Linux and Windows.
-- Releases only through `scripts/release.sh <version>` (`task release -- <version>`).
+- Releases only through `scripts/release.sh`, run by a maintainer, never by an
+  agent: `task release -- app <version>` (or `--major`, `--minor`, `--patch`).
 - Commits: descriptive titles, no Conventional Commits prefix, no
   `Co-Authored-By` or "Generated with" line (a hook rejects them). PRs:
   squash by default.
