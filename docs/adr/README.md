@@ -12,3 +12,4 @@ system as it stands is described in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 | [0004](0004-deploy-agent-definitions-verbatim-per-client.md) | Deploy agent definitions verbatim, per client | accepted |
 | [0005](0005-deploy-agent-hooks-with-consent.md) | Deploy agent hooks from one source, with consent | accepted |
 | [0006](0006-extract-a-platform-neutral-core-crate.md) | Extract a platform-neutral core crate | proposed |
+| [0007](0007-run-the-core-in-webassembly-by-request.md) | Run the core in WebAssembly by request | proposed |

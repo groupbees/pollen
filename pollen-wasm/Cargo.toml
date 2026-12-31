@@ -1,0 +1,27 @@
+[package]
+name = "pollen-wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "pollen for a WebAssembly host, which fetches the sources and provides the filesystem"
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow = "1.0.104"
+pollen-core = { path = "../pollen-core" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+tempfile = "3.27.0"
+tokio = { version = "1.53.1", features = ["rt"] }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt"] }
+url = "2.5.9"
+
+[dev-dependencies]
+hex = "0.4.3"
+sha2 = "0.11.0"
+
+[lints]
+workspace = true

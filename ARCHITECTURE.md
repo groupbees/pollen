@@ -35,13 +35,14 @@ flowchart LR
 
 ## Components
 
-The workspace holds three crates:
+The workspace holds four crates:
 
 ```mermaid
 flowchart LR
     py["pollen-py"] -->|"runs commands and the CLI"| pollen["pollen"]
     py -->|"reads result types"| core["pollen-core"]
     pollen -->|"config, scope, Materializer"| core
+    wasm["pollen-wasm"] -->|"config, scope, Materializer"| core
 ```
 
 - **[pollen-core/](pollen-core/)** — what pollen decides and deploys: the
@@ -50,9 +51,11 @@ flowchart LR
   effect it has is on the filesystem, through `std::fs`.
 - **[pollen/](pollen/)** — what fetches the sources, the subcommands and the
   CLI.
+- **[pollen-wasm/](pollen-wasm/)** — a WASI command for a WebAssembly host,
+  which fetches the sources itself.
 - **[pollen-py/](pollen-py/)** — the Python bindings.
 
-Each component below but the last is a module of the first two, in the crate
+Each component below but the last two is a module of the first two, in the crate
 its link points to.
 
 - **[config](pollen-core/src/config/mod.rs)** — owns `pollen.yaml` and every
@@ -184,6 +187,12 @@ its link points to.
   [pollen-py/python/pollen/_types.py](pollen-py/python/pollen/_types.py). A
   failed command raises `pollen.PollenError` carrying the error chain. It
   holds no logic of its own: it reaches nothing the CLI cannot.
+
+- **[pollen-wasm](pollen-wasm/)** — reads a JSON request, runs `update` or
+  `validate` from the core, and writes a JSON response. Its `Materializer`
+  looks up what the host already fetched. When something is missing, the run
+  lists it and ends before the core is called, and the host sends the request
+  again with it: see [pollen-wasm/README.md](pollen-wasm/README.md).
 
 ## Data flow
 
@@ -383,6 +392,14 @@ from the concrete type. The core writes through `std::fs` rather than a trait
 of its own, so it deploys only where the standard library has a filesystem:
 it compiles for `wasm32-unknown-unknown`, but every file operation fails
 there. See [ADR 0006](docs/adr/0006-extract-a-platform-neutral-core-crate.md).
+
+**A WebAssembly run never waits for its host.** A browser fetches
+asynchronously and a WASI module cannot, so `pollen-wasm` asks for its sources
+by ending, and is run again with them. That takes no `unsafe` import and no way
+to suspend the module, and repeats only the reading of the config and of the
+indexes. The host is trusted to resolve a git revision, as `pollen` is; the
+digests of `well-known` artifacts are still checked by the core. See
+[ADR 0007](docs/adr/0007-run-the-core-in-webassembly-by-request.md).
 
 **Python bindings run the engine in-process.** The Python package is the
 Rust library compiled into an extension module, not a wrapper around the

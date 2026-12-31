@@ -1,8 +1,9 @@
 # pollen — agent guide
 
 Rust CLI that deploys Agent Skills declared in `pollen.yaml`: the rules and
-the deployment in `pollen-core/`, the fetching and the CLI in `pollen/`, and
-Python bindings in `pollen-py/` (PyPI: `pollen-skills`). Design and its
+the deployment in `pollen-core/`, the fetching and the CLI in `pollen/`,
+Python bindings in `pollen-py/` (PyPI: `pollen-skills`), and a WebAssembly
+command in `pollen-wasm/`, whose host fetches the sources. Design and its
 reasons: [ARCHITECTURE.md](ARCHITECTURE.md); workflow and CI:
 [CONTRIBUTING.md](CONTRIBUTING.md). Using pollen (not developing it):
 [`skills/pollen`](skills/pollen/SKILL.md).
@@ -13,7 +14,8 @@ reasons: [ARCHITECTURE.md](ARCHITECTURE.md); workflow and CI:
 task test           # Rust, the Python bindings, the docs site
 task lint           # every pre-commit hook: fmt, clippy, schema, ruff, pyright, docs…
 task lint:windows   # clippy on the Windows code paths, from any host
-task lint:wasm      # clippy on pollen-core for WebAssembly: it stays portable
+task lint:wasm      # clippy on pollen-core and pollen-wasm for WebAssembly
+task test:wasm      # run pollen-wasm under Node's WASI
 ```
 
 Tools come from `mise install` (versions in `mise.toml`); `task --list`
@@ -34,6 +36,9 @@ shows the rest.
   every public item is a contract with its callers.
 - A check that a run can relax goes in `plan::Allow`, a new run setting in
   `update::UpdateOptions`: no new positional `bool` on a core function.
+- `pollen-wasm` depends on `pollen-core` only, never on `pollen`, and holds no
+  `cfg` on a platform. Its request or response changed → update
+  `pollen-wasm/README.md` and `pollen.mjs` in the same PR.
 - The library never prints; only a subcommand's `run` writes to stdout.
 - A user-facing change updates `docs/src/content/docs/` (and the environment
   variables table for a new flag) in the same PR.
