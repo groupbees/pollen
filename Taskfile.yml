@@ -30,10 +30,11 @@ tasks:
       - cargo clippy --workspace --all-targets --target x86_64-pc-windows-msvc -- -D warnings
 
   lint:wasm:
-    desc: Run clippy on pollen-core for WebAssembly, so it stays portable
+    desc: Run clippy on pollen-core and pollen-wasm for WebAssembly, so they stay portable
     cmds:
       - rustup target add wasm32-wasip1 wasm32-unknown-unknown
       - cargo clippy --package pollen-core --locked --target wasm32-wasip1 --target wasm32-unknown-unknown -- -D warnings
+      - cargo clippy --package pollen-wasm --locked --target wasm32-wasip1 -- -D warnings
 
   test:
     desc: Run the Rust, Python, documentation site and release script tests
@@ -63,6 +64,12 @@ tasks:
     desc: Check the release script against a throwaway repository
     cmds:
       - tests/release.sh
+
+  test:wasm:
+    desc: Build pollen-wasm and run it under Node's WASI
+    cmds:
+      - task: build:wasm
+      - node tests/wasm.mjs target/wasm32-wasip1/release/pollen-wasm.wasm
 
   test:litellm:
     desc: Deploy skills from a LiteLLM proxy (needs Docker with Compose)
@@ -127,7 +134,13 @@ tasks:
   build:
     desc: Build the pollen binary in release mode
     cmds:
-      - cargo build --release --locked {{.CLI_ARGS}}
+      - cargo build --package pollen --release --locked {{.CLI_ARGS}}
+
+  build:wasm:
+    desc: Build pollen-wasm for WASI in release mode
+    cmds:
+      - rustup target add wasm32-wasip1
+      - cargo build --package pollen-wasm --release --locked --target wasm32-wasip1
 
   schema:
     desc: Regenerate the config JSON Schema

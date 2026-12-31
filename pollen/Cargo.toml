@@ -10,6 +10,8 @@ license.workspace = true
 readme = "../README.md"
 keywords = ["agent-skills", "claude-code", "cli", "git"]
 categories = ["command-line-utilities", "development-tools"]
+# What `cargo run` starts: `pollen-wasm` is a binary too.
+default-run = "pollen"
 
 [dependencies]
 anyhow = "1.0.104"

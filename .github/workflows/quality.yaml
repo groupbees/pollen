@@ -41,8 +41,11 @@ jobs:
       - name: run every hook
         run: task lint -- --show-diff-on-failure
 
-      - name: check that the core stays portable
+      - name: check that the core and pollen-wasm build for WebAssembly
         run: task lint:wasm
+
+      - name: run pollen-wasm under Node's WASI
+        run: task test:wasm
 
   test:
     name: test (${{ matrix.runner }})

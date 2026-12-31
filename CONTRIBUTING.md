@@ -67,10 +67,11 @@ A single test, while iterating:
 task test:rust -- --lib config::tests::rejects_a_git_repo_without_a_revision
 ```
 
-The workspace holds three crates: [pollen-core/](pollen-core/), the rules and
-the deployment, [pollen/](pollen/), the fetching and the CLI, and
+The workspace holds four crates: [pollen-core/](pollen-core/), the rules and
+the deployment, [pollen/](pollen/), the fetching and the CLI,
+[pollen-wasm/](pollen-wasm/), the WebAssembly command, and
 [pollen-py/](pollen-py/), the Python bindings. `cargo test` and
-`cargo build` cover the first two (`default-members`): the bindings build
+`cargo build` cover the first three (`default-members`): the bindings build
 through maturin, as a Python extension.
 
 There are two layers, both run by the command above:
@@ -109,6 +110,15 @@ task test:python -- -k show
 They build git repositories in temporary directories, like the end-to-end
 test, and need nothing else. CI runs them on Linux and Windows, with the oldest
 and the newest supported Python.
+
+`pollen-wasm` has no `cfg` gate, so its unit tests run natively with the others.
+[tests/wasm.mjs](tests/wasm.mjs) runs the WebAssembly build itself under Node's
+WASI, with a host that serves sources from memory: what depends on the target,
+such as the renames of an install, only shows there. It needs no network:
+
+```sh
+task test:wasm
+```
 
 The documentation site has its own unit tests, for the version planning,
 the version picker, the link rewriting and the edit link:
@@ -228,7 +238,7 @@ commit gate stays fast.
 
 | Workflow | Purpose | Reproduce locally |
 | --- | --- | --- |
-| [quality.yaml](.github/workflows/quality.yaml) | The merge gate: hooks, tests on Linux and Windows, the LiteLLM and Homebrew checks, release builds | `task lint`, `task lint:wasm`, `task test`, `task test:litellm`, `task test:homebrew` |
+| [quality.yaml](.github/workflows/quality.yaml) | The merge gate: hooks, tests on Linux and Windows, the WebAssembly build, the LiteLLM and Homebrew checks, release builds | `task lint`, `task lint:wasm`, `task test:wasm`, `task test`, `task test:litellm`, `task test:homebrew` |
 | [coverage.yaml](.github/workflows/coverage.yaml) | The Rust, Python and documentation site tests' coverage on Linux: a table per suite in the run's summary, the reports as artifacts | `task coverage` |
 | [binaries.yaml](.github/workflows/binaries.yaml) | The release archive of every target, for `quality` and `release` | `task build -- --target <target>`; for musl, on Linux of the same architecture with `musl-tools`, prefixed with `CC_x86_64_unknown_linux_musl=musl-gcc` (or `CC_aarch64_unknown_linux_musl`) |
 | [docs.yaml](.github/workflows/docs.yaml) | Every version of the documentation site, links validated, deployed to GitHub Pages from `main` | `git fetch --tags` then `task docs:build` |
@@ -242,9 +252,9 @@ informational, in a workflow of its own because every job of those two is
 required. `docs` is path-filtered on `docs/` outside `docs/adr/`, `assets/`,
 the mise and Task files and its own workflow, so it is never a required check.
 For the Windows code paths without a Windows host, `task lint:windows` runs clippy on them.
-`task lint:wasm` runs clippy on `pollen-core` for WebAssembly, where a
-dependency tied to a platform does not build: `quality` runs it so the core
-stays portable.
+`task lint:wasm` runs clippy on `pollen-core` and `pollen-wasm` for WebAssembly,
+where a dependency tied to a platform does not build: `quality` runs it so both
+stay portable.
 
 GitHub's CodeQL code scanning, in default setup, analyses the Rust, the
 Python and the workflows on every pull request, every push to `main` and
