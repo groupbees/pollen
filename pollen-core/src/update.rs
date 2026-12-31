@@ -1180,6 +1180,63 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn names_a_skill_at_the_root_of_a_git_source_after_the_repository() {
+        // The checkout sits under a cache name of pollen's, never the skill's.
+        let cache = tempfile::tempdir().unwrap();
+        let checkout = cache.path().join("ub-mode-6c5b8301d4ba2ec2");
+        std::fs::create_dir(&checkout).unwrap();
+        std::fs::write(
+            checkout.join("SKILL.md"),
+            "---\nname: ub-mode\ndescription: Make it work.\n---\n",
+        )
+        .unwrap();
+        let target = tempfile::tempdir().unwrap();
+        let at_root = |url: &str| Config {
+            repos: vec![Repo::Git {
+                url: url.to_owned(),
+                revision: "1.0.0".to_owned(),
+                release: None,
+                paths: vec![Selection {
+                    spec: PathSpec {
+                        path: PathBuf::from("."),
+                        recurse: false,
+                        exclude: None,
+                    },
+                    destination: Destination::Default,
+                }],
+                agents: Vec::new(),
+            }],
+            ..config_with(0)
+        };
+        let mock = materializer(&checkout);
+
+        let report = update(
+            &at_root("https://github.com/unclebob/ub-mode.git"),
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
+        assert!(target.path().join("ub-mode/SKILL.md").is_file());
+        assert_eq!(
+            report.summaries[0].changes[0].origin,
+            "https://github.com/unclebob/ub-mode.git@1.0.0"
+        );
+
+        let error = update(
+            &at_root("https://github.com/unclebob/ub-mode-skill.git"),
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("1 skill(s) are invalid"), "{error}");
+    }
+
+    #[tokio::test]
     async fn deploys_the_same_skill_into_every_target() {
         let source = tempfile::tempdir().unwrap();
         let root = tempfile::tempdir().unwrap();

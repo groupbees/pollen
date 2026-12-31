@@ -61,7 +61,10 @@ A file needs at least one of the two lists. A `repo` also lists directories of
 
 A `path` that itself holds a `SKILL.md` is taken as one skill. Otherwise its
 subdirectories are searched, and a skill found on the way is never descended
-into. A `local` source's paths resolve against the config file's directory, so
+into. A skill's `name` must be its directory's name; for a `SKILL.md` at the
+root of a git repository (`path: .`), that is the repository's name, the last
+segment of its URL without `.git`, as `git clone` names it. A `local` source's
+paths resolve against the config file's directory, so
 a config can be shared without its sources moving. See
 [examples/pollen.yaml](https://github.com/groupbees/pollen/blob/main/examples/pollen.yaml)
 for a commented config.

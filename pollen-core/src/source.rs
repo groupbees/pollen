@@ -69,9 +69,37 @@ pub fn relative_slug(base: &Path, path: &Path) -> String {
         .join("/")
 }
 
+/// The name of the repository at `url`: its last path segment without
+/// `.git`, the directory `git clone` creates. `None` when the URL has none.
+#[must_use]
+pub fn repository_name(url: &str) -> Option<&str> {
+    let name = url
+        .trim_end_matches(['/', '\\'])
+        .trim_end_matches(".git")
+        .rsplit(['/', '\\', ':'])
+        .next()?;
+    (!name.is_empty()).then_some(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_a_repository_after_the_last_segment_of_its_url() {
+        for (url, name) in [
+            ("https://github.com/unclebob/ub-mode.git", Some("ub-mode")),
+            ("https://github.com/unclebob/ub-mode", Some("ub-mode")),
+            ("https://github.com/unclebob/ub-mode/", Some("ub-mode")),
+            ("git@github.com:unclebob/ub-mode.git", Some("ub-mode")),
+            ("git@host:ub-mode.git", Some("ub-mode")),
+            ("/srv/git/ub-mode.git", Some("ub-mode")),
+            (r"C:\repos\ub-mode", Some("ub-mode")),
+            ("", None),
+        ] {
+            assert_eq!(repository_name(url), name, "{url}");
+        }
+    }
 
     #[test]
     fn a_relative_slug_uses_forward_slashes_on_every_platform() {

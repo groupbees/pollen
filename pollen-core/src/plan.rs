@@ -8,7 +8,7 @@ use anyhow::{Context, Result, bail};
 use crate::agent::{self, Details};
 use crate::config::{Client, Config, Destination, Repo, Scope, directory_key};
 use crate::skill;
-use crate::source::{Materializer, relative_slug};
+use crate::source::{Materializer, relative_slug, repository_name};
 use crate::state::Kind;
 use crate::{deploy, discovery};
 
@@ -48,9 +48,15 @@ impl Planned {
     /// How the origin reads in output.
     #[must_use]
     pub fn origin(&self) -> String {
-        match &self.revision {
-            Some(revision) => format!("{}@{revision} {}", self.repo, self.source_path),
-            None => format!("{} {}", self.repo, self.source_path),
+        let source = match &self.revision {
+            Some(revision) => format!("{}@{revision}", self.repo),
+            None => self.repo.clone(),
+        };
+        // A skill at the root of its source has no path inside it.
+        if self.source_path.is_empty() {
+            source
+        } else {
+            format!("{source} {}", self.source_path)
         }
     }
 }
@@ -221,7 +227,20 @@ pub async fn build(
         }
 
         for (dir, source_path, digest, destination) in candidates {
-            let frontmatter = match skill::load(&dir, allow.hidden_characters) {
+            // A skill at the root of a git source lives in the repository
+            // itself, cached under a name of pollen's: it is named after the
+            // repository.
+            let repository = match repo {
+                Repo::Git { url, .. } if dir == root => repository_name(url),
+                _ => None,
+            };
+            let loaded = match repository {
+                Some(repository) => {
+                    skill::load_repository_root(&dir, repository, allow.hidden_characters)
+                }
+                None => skill::load(&dir, allow.hidden_characters),
+            };
+            let frontmatter = match loaded {
                 Ok(frontmatter) => frontmatter,
                 Err(error) => {
                     plan.problems.push(Problem {
