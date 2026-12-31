@@ -70,12 +70,15 @@ pub fn relative_slug(base: &Path, path: &Path) -> String {
 }
 
 /// The name of the repository at `url`: its last path segment without
-/// `.git`, the directory `git clone` creates. `None` when the URL has none.
+/// `.git`, the directory `git clone` creates. A URL ending in `/.git` names
+/// the directory holding it. `None` when the URL has none.
 #[must_use]
 pub fn repository_name(url: &str) -> Option<&str> {
+    let url = url.trim_end_matches(['/', '\\']);
     let name = url
+        .strip_suffix(".git")
+        .unwrap_or(url)
         .trim_end_matches(['/', '\\'])
-        .trim_end_matches(".git")
         .rsplit(['/', '\\', ':'])
         .next()?;
     (!name.is_empty()).then_some(name)
@@ -94,6 +97,8 @@ mod tests {
             ("git@github.com:unclebob/ub-mode.git", Some("ub-mode")),
             ("git@host:ub-mode.git", Some("ub-mode")),
             ("/srv/git/ub-mode.git", Some("ub-mode")),
+            ("/srv/ub-mode/.git", Some("ub-mode")),
+            ("file:///srv/ub-mode/.git/", Some("ub-mode")),
             (r"C:\repos\ub-mode", Some("ub-mode")),
             ("", None),
         ] {

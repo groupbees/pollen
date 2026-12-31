@@ -149,7 +149,10 @@ pub async fn inspect(
     let skills = discovery::discover(&root, &spec)?
         .into_iter()
         .map(|dir| {
-            let path = relative_slug(&root, &dir);
+            // The root of the source is `.`, the path `skills:` takes for it.
+            let path = Some(relative_slug(&root, &dir))
+                .filter(|path| !path.is_empty())
+                .unwrap_or_else(|| ".".to_owned());
             let loaded = match repository_name(repo).filter(|_| dir == root) {
                 Some(repository) => skill::load_repository_root(&dir, repository, false),
                 None => skill::load(&dir, false),
@@ -439,6 +442,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(listing.skills.len(), 1);
+        assert_eq!(listing.skills[0].path, ".");
         assert_eq!(listing.skills[0].name.as_deref(), Some("ub-mode"));
         assert_eq!(listing.skills[0].error, None);
     }
