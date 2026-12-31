@@ -37,8 +37,8 @@ shows the rest.
 - The library never prints; only a subcommand's `run` writes to stdout.
 - A user-facing change updates `docs/src/content/docs/` (and the environment
   variables table for a new flag) in the same PR.
-- Platform-specific code is gated `#[cfg(unix)]` / `#[cfg(windows)]`; CI runs
-  Linux and Windows.
+- Platform-specific code is gated `#[cfg(unix)]` / `#[cfg(windows)]`; a pull
+  request's CI runs on Linux only, Windows and macOS run on `main`.
 - Releases only through `scripts/release.sh <version>` (`task release -- <version>`).
 - Commits: descriptive titles, no Conventional Commits prefix, no
   `Co-Authored-By` or "Generated with" line (a hook rejects them). PRs:

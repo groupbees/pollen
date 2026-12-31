@@ -13,6 +13,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# A pull request runs on Linux alone: GitHub's macOS and Windows runners can be
+# too scarce for a job to ever start. The jobs on them run on main.
 jobs:
   pre-commit:
     name: pre-commit
@@ -44,14 +46,18 @@ jobs:
       - name: check that the core stays portable
         run: task lint:wasm
 
+      - name: check the Windows code paths
+        run: task lint:windows
+
   test:
     name: test (${{ matrix.runner }})
     strategy:
       fail-fast: false
       matrix:
-        runner:
-          - ubuntu-24.04
-          - windows-2025
+        runner: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '["ubuntu-24.04"]'
+          || '["ubuntu-24.04", "windows-2025"]') }}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -81,8 +87,7 @@ jobs:
         run: task test:release
 
   # The release builds, so a target that stops building fails here rather
-  # than on the tag. A pull request builds Linux alone: GitHub's macOS runners
-  # can be too scarce for a job to ever start.
+  # than on the tag.
   binaries:
     name: binaries
     uses: $/.github/workflows/binaries.yaml
@@ -94,9 +99,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner:
-          - ubuntu-24.04
-          - windows-2025
+        runner: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '["ubuntu-24.04"]'
+          || '["ubuntu-24.04", "windows-2025"]') }}
         # The oldest Python the abi3 wheel supports, and the newest.
         python:
           - "3.11"
