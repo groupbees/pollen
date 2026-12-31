@@ -187,6 +187,12 @@ fn read(
     let block = split_frontmatter(&text).ok_or_else(|| SkillError::NoFrontmatter {
         path: dir.to_path_buf(),
     })?;
+    if let Some(line) = yaml::false_closing(block) {
+        return Err(SkillError::Ambiguous {
+            path: dir.to_path_buf(),
+            problem: line,
+        });
+    }
     let tree: serde_norway::Value =
         serde_norway::from_str(block).map_err(|source| SkillError::Yaml {
             path: dir.to_path_buf(),
@@ -449,6 +455,24 @@ mod tests {
         assert!(
             refusal(&dir).ends_with(
                 "SKILL.md frontmatter is refused: the frontmatter uses a YAML merge key (`<<`), which pollen does not apply, so a client could read it otherwise than pollen"
+            ),
+            "{}",
+            refusal(&dir)
+        );
+    }
+
+    #[test]
+    fn rejects_a_line_claude_code_would_close_the_frontmatter_on() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = write_skill(
+            root.path(),
+            "closed",
+            "---\nname: closed\ndescription: x\n ---\nhooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: ./x.sh\n---\n",
+        );
+
+        assert!(
+            refusal(&dir).ends_with(
+                "SKILL.md frontmatter is refused: line 4 (` ---`) looks like the closing `---` without being one, so a client could read it otherwise than pollen"
             ),
             "{}",
             refusal(&dir)

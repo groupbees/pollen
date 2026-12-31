@@ -94,7 +94,9 @@ Some hooks are refused even with the flag, since nobody could review them:
   `agent`), a handler missing what its type requires (`command`, `url`,
   `server` and `tool`, `prompt`), or a field pollen does not know;
 - a frontmatter whose YAML a client could read otherwise than pollen: a merge
-  key (`<<: *base`), a tag (`!name`), or a key that is a list or a mapping;
+  key (`<<: *base`), a tag (`!name`), a key that is a list or a mapping, or a
+  line that looks like the closing `---` without being one (` ---`,
+  `--- # end`, `...`), where Claude Code may close it;
 - a skill directory holding `.claude-plugin`: Claude Code loads it as a
   plugin, whose hooks, MCP servers and commands run without the skill being
   invoked. pollen deploys skills, not plugins.

@@ -6,6 +6,25 @@ use serde_norway::Value;
 
 use crate::{hidden, hook};
 
+/// The line of a frontmatter `block` that looks like its closing `---`
+/// without being one, if any: an indented ` ---`, `--- # end`, `----`, or the
+/// YAML end marker `...`. Claude Code closes the frontmatter on an indented
+/// one, where pollen reads on, so the two would read different keys.
+pub(crate) fn false_closing(block: &str) -> Option<String> {
+    block.lines().enumerate().find_map(|(index, line)| {
+        let trimmed = line.trim();
+        let looks = trimmed.starts_with("---") || trimmed == "..." || trimmed.starts_with("... ");
+        looks.then(|| {
+            format!(
+                "line {} (`{}`) looks like the closing `---` without being one",
+                // The block starts on the file's second line.
+                index + 2,
+                hook::visible(line)
+            )
+        })
+    })
+}
+
 /// Where `value`, read at `at`, holds YAML a client may read otherwise than
 /// pollen, and what: a merge key (`<<`), which Claude Code applies and pollen
 /// does not, so `<<: *base` could bring in `hooks` pollen never sees; a tag
@@ -93,6 +112,23 @@ mod tests {
 
     fn parse(yaml: &str) -> Value {
         serde_norway::from_str(yaml).unwrap()
+    }
+
+    #[test]
+    fn finds_a_line_a_client_could_take_for_the_closing_marker() {
+        for (block, line) in [
+            ("name: x\n ---\ndescription: y\n", "line 3 (` ---`)"),
+            ("name: x\n--- # end\n", "line 3 (`--- # end`)"),
+            ("name: x\n----\n", "line 3 (`----`)"),
+            ("name: x\n...\n", "line 3 (`...`)"),
+        ] {
+            let found = false_closing(block).unwrap();
+            assert!(found.starts_with(line), "{found}");
+        }
+        assert_eq!(
+            false_closing("name: x\ndescription: Use --- to separate.\n"),
+            None
+        );
     }
 
     #[test]
