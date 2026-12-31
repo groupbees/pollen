@@ -54,10 +54,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: >-
-          ${{ fromJSON(github.event_name == 'pull_request'
-          && '["ubuntu-24.04"]'
-          || '["ubuntu-24.04", "windows-2025"]') }}
+        runner:
+          - ubuntu-24.04
+          - windows-2025
+        exclude:
+          - runner: ${{ github.event_name == 'pull_request' && 'windows-2025' || '' }}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -91,22 +92,21 @@ jobs:
   binaries:
     name: binaries
     uses: $/.github/workflows/binaries.yaml
-    with:
-      linux-only: ${{ github.event_name == 'pull_request' }}
 
   python:
     name: python (${{ matrix.runner }}, ${{ matrix.python }})
     strategy:
       fail-fast: false
       matrix:
-        runner: >-
-          ${{ fromJSON(github.event_name == 'pull_request'
-          && '["ubuntu-24.04"]'
-          || '["ubuntu-24.04", "windows-2025"]') }}
+        runner:
+          - ubuntu-24.04
+          - windows-2025
         # The oldest Python the abi3 wheel supports, and the newest.
         python:
           - "3.11"
           - "3.14"
+        exclude:
+          - runner: ${{ github.event_name == 'pull_request' && 'windows-2025' || '' }}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
