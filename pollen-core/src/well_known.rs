@@ -21,9 +21,11 @@ pub const INDEX_PATH: &str = "/.well-known/agent-skills/index.json";
 /// The one index version pollen reads.
 pub const SCHEMA: &str = "https://schemas.agentskills.io/discovery/0.2.0/schema.json";
 
-/// The most bytes an index may weigh; the host stops the download there.
+/// The most bytes an index may weigh. The host stops the download there, since
+/// [`Index::parse`] only sees a body already in memory.
 pub const MAX_INDEX_BYTES: u64 = 8 * 1024 * 1024;
-/// The most bytes an artifact may weigh; the host stops the download there.
+/// The most bytes an artifact may weigh. The host stops the download there,
+/// since [`Entry::unpack`] only sees bytes already in memory.
 pub const MAX_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
 
 /// The distribution type of a single `SKILL.md`.
@@ -77,9 +79,10 @@ impl Index {
     ///
     /// # Errors
     ///
-    /// When the body is not an index, its `$schema` is missing or not the one
-    /// pollen reads, or it lists a name twice.
+    /// When the body is over [`MAX_INDEX_BYTES`] or not an index, its `$schema`
+    /// is missing or not the one pollen reads, or it lists a name twice.
     pub fn parse(body: &str, url: Url) -> Result<Self> {
+        check_size(body.as_bytes(), MAX_INDEX_BYTES, &url)?;
         let raw: RawIndex = serde_json::from_str(body)
             .with_context(|| format!("{url} is not an Agent Skills discovery index"))?;
         match raw.schema.as_deref() {
@@ -203,11 +206,13 @@ impl Entry {
     /// # Errors
     ///
     /// When pollen cannot install the entry (see [`Entry::check`]), the
-    /// artifact does not match its digest, its archive format cannot be told
-    /// or is unsafe to unpack, or it holds no `SKILL.md` at its root. After an
-    /// error, `destination` may hold part of the archive.
+    /// artifact is over [`MAX_ARTIFACT_BYTES`] or does not match its digest,
+    /// its archive format cannot be told or is unsafe to unpack, or it holds no
+    /// `SKILL.md` at its root. After an error, `destination` may hold part of
+    /// the archive.
     pub fn unpack(&self, artifact: &Artifact<'_>, destination: &Path) -> Result<()> {
         self.check()?;
+        check_size(artifact.bytes, MAX_ARTIFACT_BYTES, artifact.url)?;
         let actual = format!("sha256:{}", hex::encode(Sha256::digest(artifact.bytes)));
         if actual != self.digest {
             bail!(
@@ -241,6 +246,13 @@ impl Entry {
         }
         Ok(())
     }
+}
+
+fn check_size(bytes: &[u8], limit: u64, url: &Url) -> Result<()> {
+    if bytes.len() as u64 > limit {
+        bail!("{url} is larger than the {limit}-byte limit");
+    }
+    Ok(())
 }
 
 fn known(kind: &str) -> bool {
@@ -338,6 +350,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(index.skills, []);
+    }
+
+    #[test]
+    fn refuses_an_index_over_the_size_limit() {
+        let mut body = index_body(&[]);
+        body.push_str(&" ".repeat(usize::try_from(MAX_INDEX_BYTES).unwrap()));
+
+        let error = Index::parse(&body, Url::parse("https://x.example/i").unwrap()).unwrap_err();
+
+        assert!(error.to_string().contains("larger than"), "{error}");
     }
 
     #[test]
@@ -477,6 +499,22 @@ mod tests {
             std::fs::read(bundle_dir.path().join("references/more.md")).unwrap(),
             b"more"
         );
+    }
+
+    #[test]
+    fn writes_nothing_from_an_artifact_over_the_size_limit() {
+        let oversized = vec![0; usize::try_from(MAX_ARTIFACT_BYTES).unwrap() + 1];
+
+        let (result, destination) = unpack(
+            SKILL_MD,
+            &digest(&oversized),
+            &oversized,
+            "https://x.example/SKILL.md",
+        );
+
+        let error = result.unwrap_err().to_string();
+        assert!(error.contains("larger than"), "{error}");
+        assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(), 0);
     }
 
     #[test]
