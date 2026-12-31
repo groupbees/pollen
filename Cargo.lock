@@ -1452,7 +1452,6 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "wiremock",
- "zip",
 ]
 
 [[package]]
@@ -1460,6 +1459,7 @@ name = "pollen-core"
 version = "0.9.0"
 dependencies = [
  "anyhow",
+ "flate2",
  "hex",
  "jsonschema",
  "mockall",
@@ -1469,6 +1469,7 @@ dependencies = [
  "serde_json",
  "serde_norway",
  "sha2",
+ "tar",
  "tempfile",
  "thiserror",
  "tokio",
@@ -1476,6 +1477,7 @@ dependencies = [
  "url",
  "validator",
  "walkdir 3.1.1",
+ "zip",
 ]
 
 [[package]]

@@ -78,8 +78,8 @@ There are two layers, both run by the command above:
 - **Unit tests**, inside each module. The ones
   in [pollen-core/src/update.rs](pollen-core/src/update.rs) drive the
   orchestration through a `mockall` double of the `Materializer` trait, so
-  they never touch a network. The `well-known` source and its HTTP client are
-  tested against a `wiremock` server listening on `127.0.0.1`.
+  they never touch a network. The downloads of a `well-known` source and the
+  HTTP client are tested against a `wiremock` server listening on `127.0.0.1`.
 - **An end-to-end test**,
   [pollen/tests/end_to_end.rs](pollen/tests/end_to_end.rs), which builds a
   real git repository in a temporary directory, tags it, and runs the real

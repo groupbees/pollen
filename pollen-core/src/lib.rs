@@ -3,6 +3,7 @@
 //! sources available through [`source::Materializer`].
 
 pub mod agent;
+mod archive;
 pub mod config;
 pub(crate) mod deploy;
 pub mod discovery;
@@ -14,3 +15,4 @@ pub mod source;
 pub mod state;
 pub mod update;
 pub mod version;
+pub mod well_known;

@@ -92,10 +92,15 @@ its link points to.
   revision)` pair under the cache and shells out to `git`. It resolves the
   revision to a commit and refuses to guess when it cannot. A `well-known`
   source goes through [source/well_known](pollen/src/source/well_known.rs),
-  which reads the origin's discovery index, selects skills by name, and
-  downloads each artifact, checks it against the index's digest and unpacks
-  it through [source/archive](pollen/src/source/archive.rs). It hands back
-  the skill directories themselves, so discovery has no part in it.
+  which downloads the origin's discovery index and the artifacts it lists,
+  and caches them. It hands back the skill directories themselves, so
+  discovery has no part in it.
+- **[well_known](pollen-core/src/well_known.rs)** — what makes a `well-known`
+  source trustworthy, whoever downloads it: it reads the index, selects skills
+  by name or pinned digest, and turns the bytes of an artifact into a skill
+  directory. Checking the digest and unpacking, through
+  [archive](pollen-core/src/archive.rs), are one operation, so a host cannot
+  unpack what it has not checked.
 - **[http](pollen/src/http.rs)** — the HTTP client of `well-known` sources. It
   follows redirects itself, so the decision to attach a token is taken again
   on every hop, and it bounds every body it reads. A connect timeout and a

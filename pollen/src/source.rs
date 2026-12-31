@@ -1,6 +1,5 @@
 //! Turning a `repos:` entry into a directory on disk that skills can be read from.
 
-pub mod archive;
 pub mod git;
 pub mod well_known;
 

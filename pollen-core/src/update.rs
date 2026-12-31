@@ -171,6 +171,7 @@ pub struct UpdateOptions {
     pub dry_run: bool,
     /// Take over what pollen did not install, or another config manages.
     pub force: bool,
+    /// The checks on what the sources hold that this run relaxes.
     pub allow: Allow,
 }
 

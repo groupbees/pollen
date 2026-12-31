@@ -15,7 +15,6 @@ categories = ["command-line-utilities", "development-tools"]
 anyhow = "1.0.104"
 clap = { version = "4.6.6", features = ["derive", "env"] }
 dirs = "7.0.0"
-flate2 = "1.1.11"
 hex = "0.4.3"
 pollen-core = { path = "../pollen-core" }
 regex = "1.13.1"
@@ -24,13 +23,11 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 serde_norway = "0.9.42"
 sha2 = "0.11.0"
-tar = "0.4.46"
 tempfile = "3.27.0"
 tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "process", "fs", "signal"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 url = "2.5.9"
-zip = { version = "9.5.1", default-features = false, features = ["deflate-flate2"] }
 
 # SChannel on Windows: ring's C sources do not build for MSVC from another
 # host, which would break the cross-target clippy run CONTRIBUTING.md describes.
@@ -42,6 +39,8 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
 
 [dev-dependencies]
+flate2 = "1.1.11"
+tar = "0.4.46"
 wiremock = "0.6.5"
 
 [lints]
