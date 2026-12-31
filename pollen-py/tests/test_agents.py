@@ -44,7 +44,7 @@ def test_update_deploys_an_agent_into_each_clients_agent_directory(
     [change] = report.summaries[0].changes
     assert change.action is pollen.Action.ADDED
     assert change.details == pollen.AgentDetails(
-        tools="Read, Grep", model="opus", permission="plan", hooks=True, mcp_servers=False
+        tools="Read, Grep", model="opus", permission="plan", hooks=[], mcp_servers=False
     )
     assert (agents_workspace / ".opencode" / "agents" / "reviewer.md").read_text() == REVIEWER
 
@@ -110,7 +110,7 @@ def test_show_lists_the_agents_of_a_directory_checked_against_a_client(
         "Reviews code.",
     )
     assert reviewer.details is not None
-    assert reviewer.details.hooks
+    assert reviewer.details.hooks == []  # `Stop: []` declares no hook
     assert by_path["agents/helper.md"].error is not None
 
 

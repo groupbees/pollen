@@ -75,6 +75,10 @@ pub struct Entry {
     /// The `description` of a valid skill.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// What a valid skill's frontmatter grants: the hooks it declares, when
+    /// it declares any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub details: Option<Details>,
     /// Why the skill breaks the Agent Skills specification.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -160,6 +164,7 @@ pub async fn inspect(
             match loaded {
                 Ok(frontmatter) => Entry {
                     path,
+                    details: Details::of_hooks(frontmatter.hooks()),
                     name: Some(frontmatter.name),
                     description: Some(frontmatter.description),
                     error: None,
@@ -168,6 +173,7 @@ pub async fn inspect(
                     path,
                     name: None,
                     description: None,
+                    details: None,
                     error: Some(error.to_string()),
                 },
             }
@@ -235,6 +241,18 @@ fn pick_revision(
     ))
 }
 
+/// What a skill's or an agent's frontmatter grants, under its line: the
+/// summary, then each hook it declares.
+fn write_details(out: &mut String, width: usize, details: Option<&Details>) {
+    let Some(details) = details.filter(|details| !details.is_empty()) else {
+        return;
+    };
+    let _ = writeln!(out, "  {:width$}  {details}", "");
+    for hook in &details.hooks {
+        let _ = writeln!(out, "  {:width$}  hook {hook}", "");
+    }
+}
+
 /// The text listing: a header, one line per skill, one per agent followed by
 /// what its frontmatter grants, and the line to pin it.
 #[must_use]
@@ -262,6 +280,7 @@ pub fn render(listing: &Listing) -> String {
             (None, None) => String::new(),
         };
         let _ = writeln!(out, "  {:width$}  {detail}", entry.path);
+        write_details(&mut out, width, entry.details.as_ref());
     }
     for entry in &listing.agents {
         let client = entry.client;
@@ -276,9 +295,7 @@ pub fn render(listing: &Listing) -> String {
             (None, None) => format!("{client} agent"),
         };
         let _ = writeln!(out, "  {:width$}  {detail}", entry.path);
-        if let Some(details) = entry.details.as_ref().filter(|details| !details.is_empty()) {
-            let _ = writeln!(out, "  {:width$}  {details}", "");
-        }
+        write_details(&mut out, width, entry.details.as_ref());
     }
 
     let invalid = listing
@@ -328,6 +345,7 @@ fn truncate(text: &str, width: usize) -> String {
 mod tests {
     use super::*;
 
+    use pollen_core::hook::Hook;
     use std::process::Command;
 
     fn git_command(root: &Path, args: &[&str]) -> Command {
@@ -578,6 +596,7 @@ mod tests {
             path: path.to_owned(),
             name: Some(path.rsplit('/').next().unwrap().to_owned()),
             description: Some(description.to_owned()),
+            details: None,
             error: None,
         }
     }
@@ -591,6 +610,7 @@ mod tests {
                 path: "skills/bad".to_owned(),
                 name: None,
                 description: None,
+                details: None,
                 error: Some("no SKILL.md".to_owned()),
             },
         ]));
@@ -701,7 +721,11 @@ mod tests {
                     tools: Some("Read, Grep".to_owned()),
                     model: Some("opus".to_owned()),
                     permission: Some("plan".to_owned()),
-                    hooks: true,
+                    hooks: vec![Hook {
+                        event: "PreToolUse".to_owned(),
+                        matcher: Some("Bash".to_owned()),
+                        command: "./guard.sh".to_owned(),
+                    }],
                     mcp_servers: false,
                 }),
                 error: None,
@@ -721,14 +745,18 @@ mod tests {
             "https://example.invalid/skills @ v1.1.0 (5984faab)\n\
              \x20 skills/a            First.\n\
              \x20 agents/reviewer.md  claude-code agent: Reviews code.\n\
-             \x20                     tools: Read, Grep; model: opus; permission: plan; hooks\n\
+             \x20                     tools: Read, Grep; model: opus; permission: plan; hooks: 1\n\
+             \x20                     hook PreToolUse Bash: ./guard.sh\n\
              \x20 agents/README.md    invalid agent: has no YAML frontmatter\n\
              1 skill(s); 1 agent(s), 1 invalid\n\
              pin with: revision: 5984faabb700c59271614f35fe5f2e29939ef89f  # v1.1.0\n"
         );
         let json = serde_json::to_value(&listing).unwrap();
         assert_eq!(json["agents"][0]["client"], "claude-code");
-        assert_eq!(json["agents"][0]["details"]["hooks"], true);
+        assert_eq!(
+            json["agents"][0]["details"]["hooks"][0]["command"],
+            "./guard.sh"
+        );
     }
 
     #[test]

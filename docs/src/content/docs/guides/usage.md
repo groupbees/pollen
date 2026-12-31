@@ -18,18 +18,20 @@ pollen update --dry-run
 ```
 
 `update` prints one block per directory it writes or prunes, and under each
-agent what its frontmatter grants — tools, model, permission, and whether it
-declares hooks or MCP servers — since that is what an agent is allowed to do:
+agent what its frontmatter grants — tools, model, permission, how many hooks
+it declares and whether it declares MCP servers — then each hook, since that
+is what an agent is allowed to do:
 
 ```console
-$ pollen update
+$ pollen update --allow-hooks
 + review-guide  local skills/review-guide
 1 skill in .claude/skills: 1 added
 
 + planner   local agents/planner.md
             model: sonnet
 + reviewer  local agents/reviewer.md
-            tools: Read, Grep, Glob; model: opus; permission: plan; hooks
+            tools: Read, Grep, Glob; model: opus; permission: plan; hooks: 1
+            hook PreToolUse Bash: ./guard.sh
 2 agents in .claude/agents: 2 added
 ```
 
@@ -59,6 +61,49 @@ A repository that publishes skills can run the same check in GitHub Actions
 with [groupbees/skill-action](https://github.com/groupbees/skill-action), which
 also lints every skill with
 [skill-validator](https://github.com/agent-ecosystem/skill-validator).
+
+A skill's or an agent's frontmatter can declare `hooks`: commands Claude Code
+runs on its own events, such as before every tool call, with the user's
+rights. `update` and `validate` refuse such a skill or agent, naming each
+hook:
+
+```text
+local: /work/agents/guarded.md: declares 1 hook(s) (PreToolUse Bash: ./guard.sh); pass --allow-hooks to deploy hooks
+```
+
+`pollen show` lists each hook under its skill or agent, with its event, the
+tools it matches and the command it runs. Once you have read them, deploy them
+with `--allow-hooks`, or `POLLEN_ALLOW_HOOKS=true` in CI:
+
+```sh
+pollen update --allow-hooks
+```
+
+It is a flag, not a key of `pollen.yaml`, so a change to the config cannot
+grant it. `validate --allow-hooks` and the `update` summary list each hook
+they let through. A hook reads on one line: a line break shows as `\n`, and
+any control or invisible character as an escape (`\u{202e}`), so a second
+line cannot hide behind a comment. Settings that change what runs or when
+follow in brackets (`[if: Bash(git *)]`, `[shell: powershell]`,
+`[headers: …]`).
+
+Some hooks are refused even with the flag, since nobody could review them:
+
+- a `hooks` value pollen cannot read as Claude Code's format, a handler type
+  it does not know (it knows `command`, `http`, `mcp_tool`, `prompt` and
+  `agent`), a handler missing what its type requires (`command`, `url`,
+  `server` and `tool`, `prompt`), or a field pollen does not know;
+- a frontmatter whose YAML a client could read otherwise than pollen: a merge
+  key (`<<: *base`), a tag (`!name`), a key that is a list or a mapping, or a
+  line that looks like the closing `---` without being one (` ---`,
+  `--- # end`, `...`), where Claude Code may close it;
+- a skill directory holding `.claude-plugin`: Claude Code loads it as a
+  plugin, whose hooks, MCP servers and commands run without the skill being
+  invoked. pollen deploys skills, not plugins.
+
+An invisible character a YAML escape writes in the frontmatter (`"\u202e"`)
+is refused like one written as itself, and `--allow-hidden-characters`
+accepts both.
 
 Check config files alone, fetching nothing:
 
@@ -170,7 +215,8 @@ https://github.com/acme/agents @ v1.4.0 (06fcca9e)
   claude/planner.md   claude-code agent: Plans work.
                       model: sonnet
   claude/reviewer.md  claude-code agent: Reviews code.
-                      tools: Read, Grep, Glob; model: opus; permission: plan; hooks
+                      tools: Read, Grep, Glob; model: opus; permission: plan; hooks: 1
+                      hook PreToolUse Bash: ./guard.sh
 0 skill(s); 2 agent(s), 1 invalid
 pin with: revision: 06fcca9e695383cad0f846abe1740f6392190683  # v1.4.0
 ```

@@ -105,7 +105,8 @@ every client's rules: an agent written for one client needs `clients` naming
 it. A file deployed for a client follows that client's rules; one sent to
 `targets` has no client, and only needs a YAML frontmatter and a file name
 following the skill name rules. Every agent file must hold no invisible
-character. A `.md` file that breaks a rule fails the run, naming the client
+character, and one whose frontmatter declares `hooks` deploys only with
+`--allow-hooks` (see [Usage](/guides/usage/)). A `.md` file that breaks a rule fails the run, naming the client
 whose rule it breaks; `exclude` leaves out a `README.md` or any file that is
 not an agent. Agents directly under `path` only are taken, so agents nested in
 a subdirectory, which OpenCode names after their path, are not deployed.

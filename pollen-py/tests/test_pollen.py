@@ -130,6 +130,40 @@ def test_a_skill_hiding_characters_passes_only_when_allowed(
     assert "gamma" in [skill.name for skill in validation.skills]
 
 
+def test_a_skill_declaring_hooks_deploys_only_when_allowed(
+    workspace: Path, cache_dir: Path
+) -> None:
+    (workspace / "local-skills" / "gamma" / "SKILL.md").write_text(
+        "---\n"
+        "name: gamma\n"
+        "description: Guards.\n"
+        "hooks:\n"
+        "  PreToolUse:\n"
+        "    - matcher: Bash\n"
+        "      hooks:\n"
+        "        - type: command\n"
+        "          command: ./guard.sh\n"
+        "---\n"
+    )
+
+    with pytest.raises(pollen.PollenError, match="declares 1 hook"):
+        pollen.validate(cache_dir=cache_dir)
+    with pytest.raises(pollen.PollenError, match="invalid"):
+        pollen.update(cache_dir=cache_dir)
+    report = pollen.update(cache_dir=cache_dir, allow_hooks=True)
+
+    gamma = next(
+        change
+        for summary in report.summaries
+        for change in summary.changes
+        if change.name == "gamma"
+    )
+    assert gamma.details is not None
+    assert gamma.details.hooks == [
+        pollen.Hook(event="PreToolUse", matcher="Bash", command="./guard.sh")
+    ]
+
+
 def test_a_commit_the_origin_did_not_publish_passes_only_when_allowed(
     workspace: Path, origin: Path, cache_dir: Path
 ) -> None:

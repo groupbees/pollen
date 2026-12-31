@@ -59,7 +59,11 @@ for summary in report.summaries:
 `action`, a `pollen.Action` that compares equal to its value (`"added"`,
 `"updated"`, `"unchanged"`, `"removed"`); the change of an agent also carries
 `details`, a `pollen.AgentDetails` with the `tools`, `model` and `permission`
-its frontmatter sets and whether it declares `hooks` or `mcp_servers`. `report.count(action)`
+its frontmatter sets, its `hooks`, a list of `pollen.Hook` (`event`,
+`matcher`, `command`), and whether it declares `mcp_servers`. A skill
+declaring hooks carries `details` too, with only `hooks` set.
+A skill or an agent declaring hooks raises `pollen.PollenError` unless
+`allow_hooks=True` (see [Usage](/guides/usage/)). `report.count(action)`
 totals one action across every target:
 
 ```python
@@ -91,9 +95,9 @@ the arguments instead.
 
 | Function | CLI equivalent | Returns |
 | --- | --- | --- |
-| `update(dry_run=False, force=False, allow_hidden_characters=False, allow_unpublished_revision=False)` | `pollen update` | `Report` |
+| `update(dry_run=False, force=False, allow_hidden_characters=False, allow_hooks=False, allow_unpublished_revision=False)` | `pollen update` | `Report` |
 | `list_installed()` | `pollen list` | `list[Deployed]`, one per directory an update visits |
-| `validate(config_only=False, pinned=False, allow_hidden_characters=False, allow_unpublished_revision=False)` | `pollen validate` | `Validation` |
+| `validate(config_only=False, pinned=False, allow_hidden_characters=False, allow_hooks=False, allow_unpublished_revision=False)` | `pollen validate` | `Validation` |
 | `outdated(min_release_age=None)` | `pollen outdated` | `list[SourceStatus \| DigestStatus]` |
 | `autoupdate(freeze=False, dry_run=False, min_release_age=None)` | `pollen autoupdate` | `AutoupdateOutcome` |
 | `migrate(dry_run=False)` | `pollen config migrate` | `Migration` |

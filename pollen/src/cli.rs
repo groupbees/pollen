@@ -233,6 +233,16 @@ pub enum Command {
         #[arg(long, env = "POLLEN_ALLOW_HIDDEN_CHARACTERS")]
         allow_hidden_characters: bool,
 
+        /// Deploy skills and agents whose frontmatter declares `hooks`,
+        /// instead of refusing them.
+        ///
+        /// A hook is a command the client runs on its own events, such as
+        /// before every tool call. `show` lists each one; pass this once you
+        /// have read them. It is a flag, not a key of the config, so a change
+        /// to the config cannot grant it.
+        #[arg(long, env = "POLLEN_ALLOW_HOOKS")]
+        allow_hooks: bool,
+
         /// Deploy a git source pinned to a commit no tag or branch of its
         /// repository holds, with a warning, instead of refusing it.
         ///
@@ -280,6 +290,11 @@ pub enum Command {
         /// a warning for each, instead of reporting them as invalid.
         #[arg(long, env = "POLLEN_ALLOW_HIDDEN_CHARACTERS")]
         allow_hidden_characters: bool,
+
+        /// Accept skills and agents whose frontmatter declares `hooks`,
+        /// instead of reporting them as invalid.
+        #[arg(long, env = "POLLEN_ALLOW_HOOKS")]
+        allow_hooks: bool,
 
         /// Accept a git source pinned to a commit no tag or branch of its
         /// repository holds, with a warning, instead of failing.
@@ -525,11 +540,13 @@ async fn run(cli: &Cli) -> Result<()> {
             dry_run,
             force,
             allow_hidden_characters,
+            allow_hooks,
             allow_unpublished_revision,
         } => {
             let allow = command::Allow {
                 content: pollen_core::plan::Allow {
                     hidden_characters: *allow_hidden_characters,
+                    hooks: *allow_hooks,
                 },
                 unpublished_revisions: *allow_unpublished_revision,
             };
@@ -541,11 +558,13 @@ async fn run(cli: &Cli) -> Result<()> {
             config_only,
             pinned,
             allow_hidden_characters,
+            allow_hooks,
             allow_unpublished_revision,
         } => {
             let allow = command::Allow {
                 content: pollen_core::plan::Allow {
                     hidden_characters: *allow_hidden_characters,
+                    hooks: *allow_hooks,
                 },
                 unpublished_revisions: *allow_unpublished_revision,
             };

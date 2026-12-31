@@ -51,7 +51,8 @@ pub struct Change {
     pub name: String,
     /// Where the skill or agent comes from, empty for a removal.
     pub origin: String,
-    /// What an agent's frontmatter grants; `None` for a skill and for a
+    /// What its frontmatter grants: all of it for an agent, the hooks it
+    /// declares for a skill; `None` for a skill declaring none and for a
     /// removal.
     pub details: Option<Details>,
 }
@@ -100,6 +101,9 @@ impl fmt::Display for Summary {
                 .filter(|details| !details.is_empty())
             {
                 writeln!(formatter, "{:indent$}{details}", "", indent = width + 4)?;
+                for hook in &details.hooks {
+                    writeln!(formatter, "{:indent$}hook {hook}", "", indent = width + 4)?;
+                }
             }
         }
 
@@ -1171,6 +1175,7 @@ mod tests {
             UpdateOptions {
                 allow: Allow {
                     hidden_characters: true,
+                    ..Allow::default()
                 },
                 ..UpdateOptions::default()
             },
@@ -1178,6 +1183,78 @@ mod tests {
         .await
         .unwrap();
         assert!(target.path().join("demo/SKILL.md").is_file());
+    }
+
+    const GUARD: &str = "hooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: ./guard.sh\n";
+
+    fn allowing_hooks() -> UpdateOptions {
+        UpdateOptions {
+            allow: Allow {
+                hooks: true,
+                ..Allow::default()
+            },
+            ..UpdateOptions::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn deploys_a_skill_declaring_hooks_only_when_hooks_are_allowed() {
+        let source = tempfile::tempdir().unwrap();
+        let target = tempfile::tempdir().unwrap();
+        let dir = source.path().join("skills/guarded");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("SKILL.md"),
+            format!("---\nname: guarded\ndescription: x\n{GUARD}---\n"),
+        )
+        .unwrap();
+        let config = config_with(1);
+        let mock = materializer(source.path());
+
+        let error = update(
+            &config,
+            &one(target.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap_err();
+
+        let chain = format!("{error:#}");
+        assert!(chain.contains("1 skill(s) are invalid"), "{chain}");
+        assert!(!target.path().join("guarded").exists());
+
+        let report = update(&config, &one(target.path()), &mock, allowing_hooks())
+            .await
+            .unwrap();
+        assert!(target.path().join("guarded/SKILL.md").is_file());
+        let details = report.summaries[0].changes[0].details.as_ref().unwrap();
+        assert_eq!(details.hooks[0].to_string(), "PreToolUse Bash: ./guard.sh");
+        assert!(
+            report.summaries[0]
+                .to_string()
+                .contains("hook PreToolUse Bash: ./guard.sh"),
+            "{}",
+            report.summaries[0]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_skill_declaring_no_hooks_has_no_details() {
+        let source = tempfile::tempdir().unwrap();
+        let target = tempfile::tempdir().unwrap();
+        write_skill(source.path(), "demo", "A demo skill.");
+
+        let report = update(
+            &config_with(1),
+            &one(target.path()),
+            &materializer(source.path()),
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(report.summaries[0].changes[0].details, None);
     }
 
     #[tokio::test]
@@ -1608,6 +1685,42 @@ mod tests {
     const REVIEWER: &str = "---\nname: reviewer\ndescription: Reviews.\ntools: Read\n---\n";
 
     #[tokio::test]
+    async fn deploys_an_agent_declaring_hooks_only_when_hooks_are_allowed() {
+        let source = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(source.path().join("skills")).unwrap();
+        write_agent(
+            source.path(),
+            "agents",
+            "guarded.md",
+            &format!("---\nname: guarded\ndescription: x\n{GUARD}---\n"),
+        );
+        let config = with_agents(
+            config_with(0),
+            Destination::Clients(vec![Client::ClaudeCode]),
+        );
+        let mock = materializer(source.path());
+
+        let error = update(
+            &config,
+            &plain(root.path()),
+            &mock,
+            UpdateOptions::default(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+
+        assert!(error.contains("1 agent(s) are invalid"), "{error}");
+        assert!(!root.path().join(".claude/agents").exists());
+
+        update(&config, &plain(root.path()), &mock, allowing_hooks())
+            .await
+            .unwrap();
+        assert!(root.path().join(".claude/agents/guarded.md").is_file());
+    }
+
+    #[tokio::test]
     async fn deploys_one_name_as_a_skill_and_as_an_agent_of_each_client() {
         let source = tempfile::tempdir().unwrap();
         let root = tempfile::tempdir().unwrap();
@@ -2009,7 +2122,7 @@ mod tests {
                     tools: Some("Read, Grep".to_owned()),
                     model: Some("opus".to_owned()),
                     permission: None,
-                    hooks: false,
+                    hooks: Vec::new(),
                     mcp_servers: true,
                 }),
             }],
