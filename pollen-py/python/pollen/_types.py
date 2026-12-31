@@ -21,15 +21,30 @@ class Kind(StrEnum):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Hook:
+    """One command a client runs on an event, as a skill or an agent declares it."""
+
+    event: str
+    """The event that runs it: `PreToolUse`, `Stop`…"""
+    matcher: str | None
+    """The tools it applies to, for a tool event; `None` matches every one."""
+    command: str
+    """The command line, else the handler's type and target (`http: https://…`)."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AgentDetails:
-    """What an agent's frontmatter grants, each value on one line as written."""
+    """What a skill's or an agent's frontmatter grants, each value on one line as written.
+
+    A skill only ever sets `hooks`.
+    """
 
     tools: str | None
     model: str | None
     permission: str | None
     """Claude Code's `permissionMode`, else OpenCode's `permission` rules."""
-    hooks: bool
-    """Whether it declares `hooks`, which run shell commands."""
+    hooks: list[Hook]
+    """The hooks it declares, which deploy only with `allow_hooks`."""
     mcp_servers: bool
     """Whether it declares `mcpServers`."""
 
@@ -43,7 +58,7 @@ class Change:
     origin: str
     """Where the skill or agent comes from, empty for a removal."""
     details: AgentDetails | None = None
-    """What an agent's frontmatter grants; `None` for a skill and for a removal."""
+    """What its frontmatter grants; `None` for a removal and a skill declaring no hooks."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -119,6 +134,8 @@ class PlannedSkill:
     digest: str | None
     """The digest of the artifact a `well-known` source serves."""
     source_path: str
+    details: AgentDetails | None
+    """The hooks it declares; `None` when it declares none."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -246,6 +263,8 @@ class ListedSkill:
     path: str
     name: str | None
     description: str | None
+    details: AgentDetails | None
+    """The hooks a valid skill declares; `None` when it declares none."""
     error: str | None
 
 

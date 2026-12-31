@@ -8,6 +8,7 @@ pub mod config;
 pub(crate) mod deploy;
 pub mod discovery;
 pub(crate) mod hidden;
+pub mod hook;
 pub mod plan;
 pub mod schema;
 pub mod skill;

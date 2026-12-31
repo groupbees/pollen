@@ -481,6 +481,7 @@ async fn run_validate(args: &[&str]) -> anyhow::Result<()> {
         config_only,
         pinned,
         allow_hidden_characters,
+        allow_hooks,
         allow_unpublished_revision,
     } = &cli.command
     else {
@@ -494,6 +495,7 @@ async fn run_validate(args: &[&str]) -> anyhow::Result<()> {
         pollen::command::Allow {
             content: pollen_core::plan::Allow {
                 hidden_characters: *allow_hidden_characters,
+                hooks: *allow_hooks,
             },
             unpublished_revisions: *allow_unpublished_revision,
         },
@@ -1183,7 +1185,8 @@ mod agents {
         assert!(!claude.join("README.md").exists());
         assert_eq!(State::load(&claude).unwrap().kind, Kind::Agents);
         assert!(
-            first.contains("tools: Read, Grep; model: opus; permission: plan; hooks\n"),
+            // `hooks: {Stop: []}` declares no hook, so nothing needs consent.
+            first.contains("tools: Read, Grep; model: opus; permission: plan\n"),
             "{first}"
         );
         assert!(
@@ -1347,6 +1350,51 @@ mod agents {
             &[],
         ));
         assert!(ws.join(".opencode/agents/sneaky.md").is_file());
+    }
+
+    #[test]
+    fn deploys_an_agent_declaring_hooks_only_with_consent() {
+        let workspace = tempfile::tempdir().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        let ws = workspace.path();
+        std::fs::create_dir_all(ws.join("agents")).unwrap();
+        std::fs::write(
+            ws.join("agents/guarded.md"),
+            "---\nname: guarded\ndescription: Guards.\nhooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: ./guard.sh\n---\nGuard.\n",
+        )
+        .unwrap();
+        std::fs::write(
+            ws.join("pollen.yaml"),
+            "version: 2\nrepos:\n  - repo: local\n    agents:\n      - path: agents\n        clients: claude-code\n",
+        )
+        .unwrap();
+
+        let error = fails(&pollen(ws, cache.path(), &["update"], &[]));
+        assert!(
+            error.contains("declares 1 hook(s) (PreToolUse Bash: ./guard.sh)"),
+            "{error}"
+        );
+        assert!(error.contains("--allow-hooks"), "{error}");
+        assert!(!ws.join(".claude/agents").exists());
+        fails(&pollen(ws, cache.path(), &["validate"], &[]));
+
+        succeeds(&pollen(
+            ws,
+            cache.path(),
+            &["validate", "--allow-hooks"],
+            &[],
+        ));
+        let summary = succeeds(&pollen(
+            ws,
+            cache.path(),
+            &["update"],
+            &[("POLLEN_ALLOW_HOOKS", Some(Path::new("true")))],
+        ));
+        assert!(ws.join(".claude/agents/guarded.md").is_file());
+        assert!(
+            summary.contains("hook PreToolUse Bash: ./guard.sh"),
+            "{summary}"
+        );
     }
 
     /// A user-level config in `config_home`, deploying one agent for each

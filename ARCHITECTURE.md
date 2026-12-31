@@ -136,7 +136,9 @@ its link points to.
   client applies that client's row: the fields it requires and, for a client
   naming agents by their `name`, that the name equals the file name. It also
   reads what the frontmatter grants — tools, model, permission, hooks, MCP
-  servers — for `update` and `show` to print. Unknown keys pass, and no value
+  servers — for `update` and `show` to print. Each hook is read by
+  [hook](pollen-core/src/hook.rs) into its event, matcher and command line;
+  a skill's frontmatter `hooks` too. Unknown keys pass, and no value
   is checked against a client's catalogue, such as its models.
 - **[deploy](pollen-core/src/deploy.rs)** — copies a skill tree and fingerprints it,
   and copies an agent file and fingerprints its bytes. Every install is staged
@@ -486,6 +488,9 @@ digest. A second file would only repeat the config, and could disagree with it.
   invisible character beyond the joiners, presentation selectors and opening
   byte order mark text needs.
   `--allow-hidden-characters` is the single, explicit way past it.
+- A skill or an agent whose frontmatter declares hooks deploys only with
+  `--allow-hooks`, a run flag no config can set, and only when pollen can
+  read every hook to list it ([ADR 0005](docs/adr/0005-deploy-agent-hooks-with-consent.md)).
 - An install becomes visible in one rename. There is no window in which the
   target holds a partially written skill or agent.
 - A `well-known` artifact is used only once its SHA-256 matches the index,

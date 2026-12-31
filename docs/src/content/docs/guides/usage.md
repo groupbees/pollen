@@ -60,6 +60,28 @@ with [groupbees/skill-action](https://github.com/groupbees/skill-action), which
 also lints every skill with
 [skill-validator](https://github.com/agent-ecosystem/skill-validator).
 
+A skill's or an agent's frontmatter can declare `hooks`: commands Claude Code
+runs on its own events, such as before every tool call, with the user's
+rights. `update` and `validate` refuse such a skill or agent, naming each
+hook:
+
+```text
+local: /work/agents/guarded.md: declares 1 hook(s) (PreToolUse Bash: ./guard.sh); pass --allow-hooks to deploy hooks
+```
+
+`pollen show` lists each hook under its skill or agent, with its event, the
+tools it matches and the command it runs. Once you have read them, deploy them
+with `--allow-hooks`, or `POLLEN_ALLOW_HOOKS=true` in CI:
+
+```sh
+pollen update --allow-hooks
+```
+
+It is a flag, not a key of `pollen.yaml`, so a change to the config cannot
+grant it. The `update` summary lists each hook it deployed. A `hooks` value
+pollen cannot read as Claude Code's format is refused even with the flag,
+since nobody could review it.
+
 Check config files alone, fetching nothing:
 
 ```sh

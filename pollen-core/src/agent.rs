@@ -13,6 +13,7 @@ use serde_norway::{Mapping, Value};
 
 use crate::config::{Client, Identity};
 use crate::hidden;
+use crate::hook::{self, Hook};
 use crate::skill::{split_frontmatter, validate_name};
 
 /// What an agent file's name ends with, for every client pollen knows.
@@ -52,22 +53,38 @@ pub struct Details {
     /// Claude Code's `permissionMode`, else OpenCode's `permission` rules.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permission: Option<String>,
-    /// Whether it declares `hooks`, which run shell commands.
-    pub hooks: bool,
+    /// The `hooks` it declares: commands a client runs on its events, which
+    /// deploy only with [`crate::plan::Allow::hooks`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hooks: Vec<Hook>,
     /// Whether it declares `mcpServers`.
     pub mcp_servers: bool,
 }
 
 impl Details {
-    fn read(frontmatter: &Mapping) -> Self {
+    fn read(frontmatter: &Mapping) -> Result<Self, String> {
         let text = |key: &str| frontmatter.get(key).map(one_line);
-        Self {
+        Ok(Self {
             tools: text("tools"),
             model: text("model"),
             permission: text("permissionMode").or_else(|| text("permission")),
-            hooks: frontmatter.contains_key("hooks"),
+            hooks: frontmatter
+                .get("hooks")
+                .map(hook::read)
+                .transpose()?
+                .unwrap_or_default(),
             mcp_servers: frontmatter.contains_key("mcpServers"),
-        }
+        })
+    }
+
+    /// What a skill's frontmatter grants: only the hooks it declares, or
+    /// `None` when it declares none.
+    #[must_use]
+    pub fn of_hooks(hooks: Vec<Hook>) -> Option<Self> {
+        (!hooks.is_empty()).then(|| Self {
+            hooks,
+            ..Self::default()
+        })
     }
 
     /// Whether the frontmatter sets none of what this records.
@@ -89,8 +106,8 @@ impl fmt::Display for Details {
                 parts.push(format!("{label}: {value}"));
             }
         }
-        if self.hooks {
-            parts.push("hooks".to_owned());
+        if !self.hooks.is_empty() {
+            parts.push(format!("hooks: {}", self.hooks.len()));
         }
         if self.mcp_servers {
             parts.push("MCP servers".to_owned());
@@ -140,7 +157,8 @@ pub fn name_of(file: &Path) -> Option<&str> {
 /// # Errors
 ///
 /// When the file name is not a valid name, the file cannot be read or holds
-/// an invisible character, or its frontmatter is missing or not a mapping.
+/// an invisible character, or its frontmatter is missing, not a mapping, or
+/// declares `hooks` pollen cannot read.
 pub fn load(file: &Path, allow_hidden_characters: bool) -> Result<Agent, AgentError> {
     let fail = |problem: String| AgentError {
         path: file.to_path_buf(),
@@ -179,7 +197,7 @@ pub fn load(file: &Path, allow_hidden_characters: bool) -> Result<Agent, AgentEr
     Ok(Agent {
         path: file.to_path_buf(),
         description: field(&frontmatter, "description").map(str::to_owned),
-        details: Details::read(&frontmatter),
+        details: Details::read(&frontmatter).map_err(fail)?,
         name,
         frontmatter,
     })
@@ -250,7 +268,7 @@ mod tests {
         let file = write(
             dir.path(),
             "reviewer.md",
-            "---\nname: reviewer\ndescription: Reviews code.\ntools: Read, Grep, Glob\nmodel: opus\npermissionMode: acceptEdits\nhooks:\n  PreToolUse: []\nmcpServers:\n  - github\ncolor: red\n---\n\nYou review code.\n",
+            "---\nname: reviewer\ndescription: Reviews code.\ntools: Read, Grep, Glob\nmodel: opus\npermissionMode: acceptEdits\nhooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: ./guard.sh\nmcpServers:\n  - github\ncolor: red\n---\n\nYou review code.\n",
         );
 
         let agent = load(&file, false).unwrap();
@@ -261,7 +279,11 @@ mod tests {
         assert!(agent.check(Client::OpenCode).is_ok());
         assert_eq!(
             agent.details.to_string(),
-            "tools: Read, Grep, Glob; model: opus; permission: acceptEdits; hooks; MCP servers"
+            "tools: Read, Grep, Glob; model: opus; permission: acceptEdits; hooks: 1; MCP servers"
+        );
+        assert_eq!(
+            agent.details.hooks[0].to_string(),
+            "PreToolUse Bash: ./guard.sh"
         );
     }
 
@@ -282,7 +304,20 @@ mod tests {
             agent.details.to_string(),
             "tools: write: true, bash: false; model: anthropic/claude-sonnet-4-5; permission: edit: ask, bash: {*: deny, git status: allow}"
         );
-        assert!(!agent.details.hooks);
+        assert_eq!(agent.details.hooks, []);
+    }
+
+    #[test]
+    fn refuses_hooks_it_cannot_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write(
+            dir.path(),
+            "odd.md",
+            "---\ndescription: x\nhooks:\n  Stop: run.sh\n---\n",
+        );
+
+        let error = load(&file, false).unwrap_err().to_string();
+        assert!(error.ends_with("`hooks.Stop` must be a list"), "{error}");
     }
 
     #[test]

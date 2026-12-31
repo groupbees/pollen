@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::agent::{self, Details};
 use crate::config::{Client, Config, Destination, Repo, Scope, directory_key};
+use crate::hook::Hook;
 use crate::skill;
 use crate::source::{Materializer, relative_slug, repository_name};
 use crate::state::Kind;
@@ -19,6 +20,33 @@ pub struct Allow {
     /// Take skills and agents whose files hold invisible characters, with a
     /// warning for each.
     pub hidden_characters: bool,
+    /// Deploy skills and agents whose frontmatter declares `hooks`: commands
+    /// a client runs on its events. Without it, each one is a problem.
+    pub hooks: bool,
+}
+
+/// Why a skill or an agent declaring `hooks` is not deployed without
+/// [`Allow::hooks`], or `None` when it may be.
+fn refuse_hooks(hooks: &[Hook], allow: Allow, path: &Path) -> Option<String> {
+    if hooks.is_empty() {
+        return None;
+    }
+    if allow.hooks {
+        for hook in hooks {
+            tracing::info!(path = %path.display(), %hook, "deploying a hook, since hooks are allowed");
+        }
+        return None;
+    }
+    let listed = hooks
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("; ");
+    Some(format!(
+        "{}: declares {} hook(s) ({listed}); pass --allow-hooks to deploy hooks",
+        path.display(),
+        hooks.len()
+    ))
 }
 
 /// One skill or agent the config selects, ready to be installed.
@@ -173,7 +201,8 @@ impl Targets {
 ///
 /// With [`Allow::hidden_characters`], a skill or an agent holding invisible
 /// characters is selected, with a warning, rather than reported as a
-/// problem.
+/// problem. Without [`Allow::hooks`], one whose frontmatter declares hooks is
+/// a problem.
 ///
 /// # Errors
 ///
@@ -251,6 +280,15 @@ pub async fn build(
                 }
             };
 
+            let hooks = frontmatter.hooks();
+            if let Some(refusal) = refuse_hooks(&hooks, allow, &dir) {
+                plan.problems.push(Problem {
+                    kind: Kind::Skills,
+                    message: format!("{label}: {refusal}"),
+                });
+                continue;
+            }
+
             let planned = Planned {
                 name: frontmatter.name,
                 source_path,
@@ -260,7 +298,7 @@ pub async fn build(
                 revision: repo.revision().map(str::to_owned),
                 commit: fetched.resolved.clone(),
                 digest,
-                details: None,
+                details: Details::of_hooks(hooks),
             };
             for target in config.directories(destination, scope) {
                 targets.place(target, Kind::Skills, &planned)?;
@@ -268,14 +306,7 @@ pub async fn build(
             plan.skills.push(planned);
         }
 
-        select_agents(
-            config,
-            scope,
-            &origin,
-            allow.hidden_characters,
-            &mut targets,
-            &mut plan,
-        )?;
+        select_agents(config, scope, &origin, allow, &mut targets, &mut plan)?;
     }
 
     for list in [&mut plan.skills, &mut plan.agents] {
@@ -312,7 +343,7 @@ fn select_agents(
     config: &Config,
     scope: &Scope,
     origin: &Origin<'_>,
-    allow_hidden_characters: bool,
+    allow: Allow,
     targets: &mut Targets,
     plan: &mut Plan,
 ) -> Result<()> {
@@ -323,12 +354,13 @@ fn select_agents(
         clients.dedup();
 
         for file in discovery::agent_files(origin.root, selection)? {
-            let refusals: Vec<String> = match agent::load(&file, allow_hidden_characters) {
+            let refusals: Vec<String> = match agent::load(&file, allow.hidden_characters) {
                 Ok(found) => {
                     let refusals: Vec<String> = clients
                         .iter()
                         .filter_map(|client| found.check(*client).err())
                         .map(|error| error.to_string())
+                        .chain(refuse_hooks(&found.details.hooks, allow, &file))
                         .collect();
                     if refusals.is_empty() {
                         let planned = Planned {
