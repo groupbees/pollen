@@ -81,10 +81,13 @@ jobs:
         run: task test:release
 
   # The release builds, so a target that stops building fails here rather
-  # than on the tag.
+  # than on the tag. A pull request builds Linux alone: GitHub's macOS runners
+  # can be too scarce for a job to ever start.
   binaries:
     name: binaries
     uses: $/.github/workflows/binaries.yaml
+    with:
+      linux-only: ${{ github.event_name == 'pull_request' }}
 
   python:
     name: python (${{ matrix.runner }}, ${{ matrix.python }})
@@ -150,6 +153,7 @@ jobs:
 
   homebrew-formula:
     name: homebrew formula
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: macos-26
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"

@@ -228,18 +228,21 @@ commit gate stays fast.
 
 | Workflow | Purpose | Reproduce locally |
 | --- | --- | --- |
-| [quality.yaml](.github/workflows/quality.yaml) | The merge gate: hooks, tests on Linux and Windows, the LiteLLM and Homebrew checks, release builds | `task lint`, `task lint:wasm`, `task test`, `task test:litellm`, `task test:homebrew` |
+| [quality.yaml](.github/workflows/quality.yaml) | The merge gate: hooks, tests on Linux and Windows, the LiteLLM check, the Linux release builds; on `main`, also the macOS and Windows release builds and the Homebrew check | `task lint`, `task lint:wasm`, `task test`, `task test:litellm`, `task test:homebrew` |
 | [coverage.yaml](.github/workflows/coverage.yaml) | The Rust, Python and documentation site tests' coverage on Linux: a table per suite in the run's summary, the reports as artifacts | `task coverage` |
-| [binaries.yaml](.github/workflows/binaries.yaml) | The release archive of every target, for `quality` and `release` | `task build -- --target <target>`; for musl, on Linux of the same architecture with `musl-tools`, prefixed with `CC_x86_64_unknown_linux_musl=musl-gcc` (or `CC_aarch64_unknown_linux_musl`) |
+| [binaries.yaml](.github/workflows/binaries.yaml) | The release archive of every target, for `release` and `quality`, which asks for the Linux ones alone on a pull request | `task build -- --target <target>`; for musl, on Linux of the same architecture with `musl-tools`, prefixed with `CC_x86_64_unknown_linux_musl=musl-gcc` (or `CC_aarch64_unknown_linux_musl`) |
 | [docs.yaml](.github/workflows/docs.yaml) | Every version of the documentation site, links validated, deployed to GitHub Pages from `main` | `git fetch --tags` then `task docs:build` |
 | [security.yaml](.github/workflows/security.yaml) | Trivy scan of the repository | `trivy fs .` |
 | [scorecard.yaml](.github/workflows/scorecard.yaml) | OpenSSF Scorecard analysis, for the README badge | none: it reads the repository's settings on GitHub |
 | [renovate.yaml](.github/workflows/renovate.yaml) | Dependency and security update pull requests, from Dependabot alerts and [OSV](https://osv.dev), per [renovate.json](renovate.json) | none: run it manually with `dryRun` to see what it would open |
 | [release.yaml](.github/workflows/release.yaml) | Publishes a `v*` tag: archives, SBOM, attestations and their Sigstore bundle, the Homebrew formula, the PyPI wheels | none: it publishes |
 
-`quality` and `security` are the checks that block a merge. `coverage` is
-informational, in a workflow of its own because every job of those two is
-required. `docs` is path-filtered on `docs/` outside `docs/adr/`, `assets/`,
+`quality` and `security` are the checks that block a merge: every job they run
+on a pull request is required. The macOS and Windows release builds and the
+Homebrew check run on `main` only, because GitHub's macOS runners can be too
+scarce for a job to start; a target they break is fixed on `main` before the
+next tag. `coverage` is informational, in a workflow of its own because it
+blocks nothing. `docs` is path-filtered on `docs/` outside `docs/adr/`, `assets/`,
 the mise and Task files and its own workflow, so it is never a required check.
 For the Windows code paths without a Windows host, `task lint:windows` runs clippy on them.
 `task lint:wasm` runs clippy on `pollen-core` for WebAssembly, where a
