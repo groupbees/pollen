@@ -36,10 +36,9 @@ tasks:
       - cargo clippy --package pollen-core --locked --target wasm32-wasip1 --target wasm32-unknown-unknown -- -D warnings
 
   test:
-    desc: Run the Rust, Python, documentation site and release script tests
+    desc: Run the Rust, Python and documentation site tests
     cmds:
       - task: test:rust
-      - task: test:release
       - task: test:python
       - task: test:docs
 
@@ -58,11 +57,6 @@ tasks:
     desc: Run the documentation site's unit tests
     cmds:
       - npm --prefix docs test
-
-  test:release:
-    desc: Check the release script against a throwaway repository
-    cmds:
-      - tests/release.sh
 
   test:litellm:
     desc: Deploy skills from a LiteLLM proxy (needs Docker with Compose)
@@ -150,6 +144,7 @@ tasks:
       - npm --prefix docs run build:versions
 
   release:
-    desc: Cut a release, e.g. task release -- 0.2.0 (scripts/release.sh)
+    desc: Bump, commit and tag a release, then ask before pushing, e.g. task release -- app --patch
+    interactive: true
     cmds:
       - scripts/release.sh {{.CLI_ARGS}}

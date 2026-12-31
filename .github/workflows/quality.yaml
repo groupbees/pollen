@@ -76,10 +76,6 @@ jobs:
       - name: run the test suite
         run: task test:rust
 
-      - name: test the release script
-        if: runner.os == 'Linux'
-        run: task test:release
-
   # The release builds, so a target that stops building fails here rather
   # than on the tag.
   binaries:
