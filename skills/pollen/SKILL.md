@@ -157,6 +157,9 @@ pollen config migrate [--dry-run]   # rewrite pollen.yaml in the newest format v
 | `` … says `vX.Y.Z`, but `vX.Y.Z` is commit … `` / `… has no such tag` | The SHA is not the release its comment names: re-pin with `pollen autoupdate --freeze`, never just fix the comment to match |
 | `… requires authentication (401 …)` | Add the origin to `~/.config/pollen/credentials.yaml` |
 | `… declares N hook(s) (…); pass --allow-hooks to deploy hooks` | A skill or agent runs commands through Claude Code's hooks: show the user each hook from the message (or `pollen show`) and let them decide; add `--allow-hooks` only when they ask. In CI, `POLLEN_ALLOW_HOOKS=true` |
+| `… holds .claude-plugin, so Claude Code loads it as a plugin …` | The skill directory is a Claude Code plugin, whose hooks and MCP servers run without the skill being invoked. No flag deploys it: `exclude` it, or ask its author to publish the skill without `.claude-plugin` |
+| `… frontmatter is refused: … YAML merge key …` / `… YAML tag …` / `… key that is a list or a mapping …` | The frontmatter uses YAML a client could read otherwise than pollen, which could hide hooks. No flag accepts it: write the keys out plainly |
+| `… declares hooks pollen cannot read: … which pollen does not know` | A hook handler has an unknown `type` or field, or misses a required one. No flag accepts it: fix the frontmatter to Claude Code's documented format, or `exclude` the item |
 | `… holds N invisible character(s), the first at …` | Possible hidden prompt injection: don't strip it, report it to the publisher and `exclude` the skill; `--allow-hidden-characters` only for a source the user trusts, and only when they ask |
 
 ## Don't

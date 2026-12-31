@@ -68,7 +68,8 @@ pub struct Planned {
     pub source_path: String,
     /// Fingerprint of the skill's tree, or of the agent file's bytes.
     pub checksum: String,
-    /// What an agent's frontmatter grants; `None` for a skill.
+    /// What its frontmatter grants: all of it for an agent, the hooks it
+    /// declares for a skill, `None` for a skill declaring none.
     pub details: Option<Details>,
 }
 
@@ -194,6 +195,26 @@ impl Targets {
     }
 }
 
+/// Load the skill in `dir`, found in `repo` checked out at `root`. A skill at
+/// the root of a git source lives in the repository itself, cached under a
+/// name of pollen's: it is named after the repository.
+fn load_skill(
+    repo: &Repo,
+    dir: &Path,
+    root: &Path,
+    allow: Allow,
+) -> Result<skill::Frontmatter, skill::SkillError> {
+    match repo {
+        Repo::Git { url, .. } if dir == root => match repository_name(url) {
+            Some(repository) => {
+                skill::load_repository_root(dir, repository, allow.hidden_characters)
+            }
+            None => skill::load(dir, allow.hidden_characters),
+        },
+        _ => skill::load(dir, allow.hidden_characters),
+    }
+}
+
 /// Materialize every source and collect the skills and agents it selects,
 /// each planned for the directories its entry's destination resolves to in
 /// `scope`. An agent is checked against the rules of every client it is
@@ -256,20 +277,7 @@ pub async fn build(
         }
 
         for (dir, source_path, digest, destination) in candidates {
-            // A skill at the root of a git source lives in the repository
-            // itself, cached under a name of pollen's: it is named after the
-            // repository.
-            let repository = match repo {
-                Repo::Git { url, .. } if dir == root => repository_name(url),
-                _ => None,
-            };
-            let loaded = match repository {
-                Some(repository) => {
-                    skill::load_repository_root(&dir, repository, allow.hidden_characters)
-                }
-                None => skill::load(&dir, allow.hidden_characters),
-            };
-            let frontmatter = match loaded {
+            let frontmatter = match load_skill(repo, &dir, &root, allow) {
                 Ok(frontmatter) => frontmatter,
                 Err(error) => {
                     plan.problems.push(Problem {

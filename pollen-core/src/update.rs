@@ -51,7 +51,8 @@ pub struct Change {
     pub name: String,
     /// Where the skill or agent comes from, empty for a removal.
     pub origin: String,
-    /// What an agent's frontmatter grants; `None` for a skill and for a
+    /// What its frontmatter grants: all of it for an agent, the hooks it
+    /// declares for a skill; `None` for a skill declaring none and for a
     /// removal.
     pub details: Option<Details>,
 }

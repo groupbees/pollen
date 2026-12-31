@@ -71,7 +71,9 @@ fn joins(neighbour: Option<char>) -> bool {
     })
 }
 
-fn is_visible(character: char) -> bool {
+/// Whether a reader sees `character` as itself: not a control code, nor one
+/// of the zero-width, bidirectional, filler or tag characters.
+pub(crate) fn is_visible(character: char) -> bool {
     !(character.is_control()
         || matches!(
             character,

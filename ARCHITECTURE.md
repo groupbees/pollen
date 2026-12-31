@@ -137,9 +137,14 @@ its link points to.
   naming agents by their `name`, that the name equals the file name. It also
   reads what the frontmatter grants — tools, model, permission, hooks, MCP
   servers — for `update` and `show` to print. Each hook is read by
-  [hook](pollen-core/src/hook.rs) into its event, matcher and command line;
-  a skill's frontmatter `hooks` too. Unknown keys pass, and no value
-  is checked against a client's catalogue, such as its models.
+  [hook](pollen-core/src/hook.rs) into its event, matcher and command line,
+  with every control or invisible character escaped; a skill's frontmatter
+  `hooks` too. A handler must be a type Claude Code documents, with the
+  fields it requires and none pollen does not know. Before that,
+  [yaml](pollen-core/src/yaml.rs) refuses a frontmatter, skill or agent,
+  that a client could read otherwise than pollen: a merge key, a tag, a key
+  that is not plain. Other unknown frontmatter keys pass, and no value is
+  checked against a client's catalogue, such as its models.
 - **[deploy](pollen-core/src/deploy.rs)** — copies a skill tree and fingerprints it,
   and copies an agent file and fingerprints its bytes. Every install is staged
   beside its destination and moved in with a rename. A skill replacement moves
@@ -491,6 +496,8 @@ digest. A second file would only repeat the config, and could disagree with it.
 - A skill or an agent whose frontmatter declares hooks deploys only with
   `--allow-hooks`, a run flag no config can set, and only when pollen can
   read every hook to list it ([ADR 0005](docs/adr/0005-deploy-agent-hooks-with-consent.md)).
+  A skill directory holding `.claude-plugin` is refused whatever the flags:
+  Claude Code loads it as a plugin, whose hooks run unlisted.
 - An install becomes visible in one rename. There is no window in which the
   target holds a partially written skill or agent.
 - A `well-known` artifact is used only once its SHA-256 matches the index,

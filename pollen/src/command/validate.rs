@@ -126,6 +126,14 @@ pub async fn check(
     })
 }
 
+/// Each hook `planned` declares, one per line, so `validate --allow-hooks`
+/// shows what it would let through.
+fn print_hooks(planned: &plan::Planned) {
+    for hook in planned.details.iter().flat_map(|details| &details.hooks) {
+        println!("    hook {hook}");
+    }
+}
+
 fn report(validation: &Validation) -> Result<()> {
     let path = validation.path.display();
     let Some(skills) = &validation.skills else {
@@ -136,9 +144,11 @@ fn report(validation: &Validation) -> Result<()> {
     println!("{path}:");
     for skill in skills {
         println!("  {}  {}", skill.name, skill.origin());
+        print_hooks(skill);
     }
     for agent in validation.agents.iter().flatten() {
         println!("  {} (agent)  {}", agent.name, agent.origin());
+        print_hooks(agent);
     }
     for problem in &validation.problems {
         tracing::error!("{}", problem.message);

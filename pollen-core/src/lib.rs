@@ -17,3 +17,4 @@ pub mod state;
 pub mod update;
 pub mod version;
 pub mod well_known;
+mod yaml;
