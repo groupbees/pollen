@@ -62,7 +62,7 @@
   "test_invocation_status": "Met",
   "test_invocation_justification": "cargo test for Rust, pytest for Python, both behind task test. https://github.com/groupbees/pollen/blob/main/Taskfile.yml",
   "test_continuous_integration_status": "Met",
-  "test_continuous_integration_justification": "The quality workflow runs the tests on Linux and Windows on every pull request and push to main. https://github.com/groupbees/pollen/blob/main/.github/workflows/quality.yaml",
+  "test_continuous_integration_justification": "The quality workflow runs the tests on Linux on every pull request, and on Linux and Windows on every push to main. https://github.com/groupbees/pollen/blob/main/.github/workflows/quality.yaml",
   "test_policy_status": "Met",
   "test_policy_justification": "CONTRIBUTING.md: new behaviour comes with tests, and a fix with the regression test that would have caught it. https://github.com/groupbees/pollen/blob/main/CONTRIBUTING.md",
   "tests_are_added_status": "Met",

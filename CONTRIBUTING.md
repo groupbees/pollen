@@ -91,8 +91,9 @@ on `PATH`, since the tests that create a repository call it. They configure
 `user.name`, `user.email` and `commit.gpgsign=false` in each fixture
 repository, so a global signing setup does not break them.
 
-In CI, the suite runs on Linux, and on Windows once merged to `main`. A test whose behaviour depends on
-the platform is gated with `#[cfg(unix)]` or `#[cfg(windows)]`.
+In CI, the suite runs on Linux, and on Windows once merged to `main`. A test
+whose behaviour depends on the platform is gated with `#[cfg(unix)]` or
+`#[cfg(windows)]`.
 
 The Python bindings are tested from Python, with pytest, in
 [pollen-py/tests/](pollen-py/tests/). `uv run` builds the extension with
@@ -240,8 +241,8 @@ commit gate stays fast.
 `quality` and `security` are the checks that block a merge: every job they run
 on a pull request is required. The jobs that need a macOS or Windows runner run
 on `main` only, because those runners can be too scarce for a job to start: look
-at the run on `main` after merging, and before tagging a release. `coverage` is informational, in a workflow of its own because it
-blocks nothing. `docs` is path-filtered on `docs/` outside `docs/adr/`, `assets/`,
+at the run on `main` after merging, and before tagging a release. `coverage` is
+informational, in a workflow of its own because it blocks nothing. `docs` is path-filtered on `docs/` outside `docs/adr/`, `assets/`,
 the mise and Task files and its own workflow, so it is never a required check.
 `task lint:windows` runs clippy on the Windows code paths from any host:
 `quality` runs it so a pull request that does not compile there is caught
