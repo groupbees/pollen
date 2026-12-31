@@ -91,8 +91,9 @@ on `PATH`, since the tests that create a repository call it. They configure
 `user.name`, `user.email` and `commit.gpgsign=false` in each fixture
 repository, so a global signing setup does not break them.
 
-The suite runs on Linux and Windows in CI. A test whose behaviour depends on
-the platform is gated with `#[cfg(unix)]` or `#[cfg(windows)]`.
+In CI, the suite runs on Linux, and on Windows once merged to `main`. A test
+whose behaviour depends on the platform is gated with `#[cfg(unix)]` or
+`#[cfg(windows)]`.
 
 The Python bindings are tested from Python, with pytest, in
 [pollen-py/tests/](pollen-py/tests/). `uv run` builds the extension with
@@ -107,8 +108,8 @@ task test:python -- -k show
 ```
 
 They build git repositories in temporary directories, like the end-to-end
-test, and need nothing else. CI runs them on Linux and Windows, with the oldest
-and the newest supported Python.
+test, and need nothing else. CI runs them with the oldest and the newest
+supported Python, on Linux, and on Windows once merged to `main`.
 
 The documentation site has its own unit tests, for the version planning,
 the version picker, the link rewriting and the edit link:
@@ -228,20 +229,24 @@ commit gate stays fast.
 
 | Workflow | Purpose | Reproduce locally |
 | --- | --- | --- |
-| [quality.yaml](.github/workflows/quality.yaml) | The merge gate: hooks, tests on Linux and Windows, the LiteLLM and Homebrew checks, release builds | `task lint`, `task lint:wasm`, `task test`, `task test:litellm`, `task test:homebrew` |
+| [quality.yaml](.github/workflows/quality.yaml) | The merge gate: hooks, clippy for WebAssembly and Windows, tests, the LiteLLM check, release builds, all on Linux; on `main`, also the tests on Windows, the macOS and Windows release builds and the Homebrew check | `task lint`, `task lint:wasm`, `task lint:windows`, `task test`, `task test:litellm`, `task test:homebrew` |
 | [coverage.yaml](.github/workflows/coverage.yaml) | The Rust, Python and documentation site tests' coverage on Linux: a table per suite in the run's summary, the reports as artifacts | `task coverage` |
-| [binaries.yaml](.github/workflows/binaries.yaml) | The release archive of every target, for `quality` and `release` | `task build -- --target <target>`; for musl, on Linux of the same architecture with `musl-tools`, prefixed with `CC_x86_64_unknown_linux_musl=musl-gcc` (or `CC_aarch64_unknown_linux_musl`) |
+| [binaries.yaml](.github/workflows/binaries.yaml) | The release archive of every target, for `release` and `quality`; Linux alone on a pull request | `task build -- --target <target>`; for musl, on Linux of the same architecture with `musl-tools`, prefixed with `CC_x86_64_unknown_linux_musl=musl-gcc` (or `CC_aarch64_unknown_linux_musl`) |
 | [docs.yaml](.github/workflows/docs.yaml) | Every version of the documentation site, links validated, deployed to GitHub Pages from `main` | `git fetch --tags` then `task docs:build` |
 | [security.yaml](.github/workflows/security.yaml) | Trivy scan of the repository | `trivy fs .` |
 | [scorecard.yaml](.github/workflows/scorecard.yaml) | OpenSSF Scorecard analysis, for the README badge | none: it reads the repository's settings on GitHub |
 | [renovate.yaml](.github/workflows/renovate.yaml) | Dependency and security update pull requests, from Dependabot alerts and [OSV](https://osv.dev), per [renovate.json](renovate.json) | none: run it manually with `dryRun` to see what it would open |
 | [release.yaml](.github/workflows/release.yaml) | Publishes a `v*` tag: archives, SBOM, attestations and their Sigstore bundle, the Homebrew formula, the PyPI wheels | none: it publishes |
 
-`quality` and `security` are the checks that block a merge. `coverage` is
-informational, in a workflow of its own because every job of those two is
-required. `docs` is path-filtered on `docs/` outside `docs/adr/`, `assets/`,
+`quality` and `security` are the checks that block a merge: every job they run
+on a pull request is required. The jobs that need a macOS or Windows runner run
+on `main` only, because those runners can be too scarce for a job to start: look
+at the run on `main` after merging, and before tagging a release. `coverage` is
+informational, in a workflow of its own because it blocks nothing. `docs` is path-filtered on `docs/` outside `docs/adr/`, `assets/`,
 the mise and Task files and its own workflow, so it is never a required check.
-For the Windows code paths without a Windows host, `task lint:windows` runs clippy on them.
+`task lint:windows` runs clippy on the Windows code paths from any host:
+`quality` runs it so a pull request that does not compile there is caught
+before the merge.
 `task lint:wasm` runs clippy on `pollen-core` for WebAssembly, where a
 dependency tied to a platform does not build: `quality` runs it so the core
 stays portable.

@@ -13,6 +13,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# A pull request runs on Linux alone: GitHub's macOS and Windows runners can be
+# too scarce for a job to ever start. The jobs on them run on main.
 jobs:
   pre-commit:
     name: pre-commit
@@ -44,6 +46,9 @@ jobs:
       - name: check that the core stays portable
         run: task lint:wasm
 
+      - name: check the Windows code paths
+        run: task lint:windows
+
   test:
     name: test (${{ matrix.runner }})
     strategy:
@@ -52,6 +57,8 @@ jobs:
         runner:
           - ubuntu-24.04
           - windows-2025
+        exclude:
+          - runner: ${{ github.event_name == 'pull_request' && 'windows-2025' || '' }}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -98,6 +105,8 @@ jobs:
         python:
           - "3.11"
           - "3.14"
+        exclude:
+          - runner: ${{ github.event_name == 'pull_request' && 'windows-2025' || '' }}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -150,6 +159,7 @@ jobs:
 
   homebrew-formula:
     name: homebrew formula
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: macos-26
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"

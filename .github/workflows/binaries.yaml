@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  binaries:
+  linux:
     name: binaries
     strategy:
       fail-fast: false
@@ -26,24 +26,16 @@ jobs:
             target: x86_64-unknown-linux-musl
           - runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
-          - runner: macos-15
-            target: aarch64-apple-darwin
-          - runner: macos-15
-            target: x86_64-apple-darwin
-          - runner: windows-2025
-            target: x86_64-pc-windows-msvc
-          - runner: windows-11-arm
-            target: aarch64-pc-windows-msvc
     runs-on: ${{ matrix.runner }}
-    defaults:
+    defaults: &defaults
       run:
         shell: bash
-    env:
+    env: &env
       TARGET: ${{ matrix.target }}
       ARCHIVE: pollen-${{ matrix.target }}${{ inputs.version && format('-v{0}', inputs.version) || '' }}
       BINARY: pollen${{ endsWith(matrix.target, '-windows-msvc') && '.exe' || '' }}
       FORMAT: ${{ endsWith(matrix.target, '-windows-msvc') && 'zip' || 'tar.gz' }}
-    steps:
+    steps: &steps
       - name: check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -95,3 +87,23 @@ jobs:
           name: ${{ env.ARCHIVE }}
           path: ${{ env.ARCHIVE }}.${{ env.FORMAT }}
           if-no-files-found: error
+
+  macos-windows:
+    name: binaries
+    if: ${{ github.event_name != 'pull_request' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: aarch64-apple-darwin
+          - runner: macos-15
+            target: x86_64-apple-darwin
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    defaults: *defaults
+    env: *env
+    steps: *steps
