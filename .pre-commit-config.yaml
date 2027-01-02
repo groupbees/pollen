@@ -29,7 +29,7 @@ repos:
           - --strict
 
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8  # frozen: v1.33.1
+    rev: a8821fe59d8acea05adef9c37bbe982230518200  # frozen: v1.34.0
     hooks:
       - id: zizmor
         args:
@@ -38,7 +38,7 @@ repos:
           - --no-progress
 
   - repo: https://github.com/renovatebot/pre-commit-hooks
-    rev: 88dfc0201aa5901aa8ff29bc6238e6f244fba19c  # frozen: 45.57.0
+    rev: 280366be99ebe9ade5f0c68f6f2a4baa07639af5  # frozen: 45.60.0
     hooks:
       - id: renovate-config-validator
         # Without --no-global, the file names the hook passes are checked as
